@@ -2,6 +2,8 @@ from django.urls import path
 
 from .views import (
     StudentList,
+    ArchiveStudent,
+    StudentDetail,
     LoginView,
     BarcodeScanView,
     LatestScanView,
@@ -15,9 +17,18 @@ from .dashboard import dashboard_data
 from .records import records_data, school_records
 from .gate_views import gate_attempt_status
 from .ui_data import audit_data, notification_data, system_status
+from .lost_ids import lost_ids, lost_id_status, barcode_setting
+from .dashboard_overview import dashboard_overview, report_download
 
 
 urlpatterns = [
+    path("<int:pk>/archive/", ArchiveStudent.as_view(), name="student-archive"),
+    path("<int:pk>/", StudentDetail.as_view(), name="student-detail"),
+    path("dashboard/overview/", dashboard_overview, name="dashboard-overview"),
+    path("reports/<str:kind>/", report_download, name="report-download"),
+    path("lost-ids/", lost_ids, name="lost-ids"),
+    path("lost-ids/<int:report_id>/status/", lost_id_status, name="lost-id-status"),
+    path("settings/barcode/", barcode_setting, name="barcode-setting"),
     path("audit/", audit_data, name="audit-data"),
     path("notifications/", notification_data, name="notification-data"),
     path("system-status/", system_status, name="system-status"),

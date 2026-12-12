@@ -347,6 +347,12 @@ class GateBridgeCommandTests(TestCase):
                 self.commands.append(command)
                 if command == "ARM":
                     self.chunks.put(b"ARMED_CLOSED_REFERENCE\n")
+                elif command == "SENSORS":
+                    self.chunks.put(b"SENSORS A cm=99 threshold=60 present=0 unknown=0\n")
+                    if self.attempt_id and outcome == "SENSOR_UNKNOWN":
+                        self.chunks.put(b"SENSORS B cm=999 threshold=60 present=0 unknown=1\n")
+                    else:
+                        self.chunks.put(b"SENSORS B cm=98 threshold=60 present=0 unknown=0\n")
                 elif command == "STATUS":
                     self.status_count += 1
                     if self.status_count > 4:
@@ -370,11 +376,15 @@ class GateBridgeCommandTests(TestCase):
                 elif command.startswith("OPEN "):
                     attempt = int(command.split()[1])
                     test_case.assertEqual(attempt, self.attempt_id)
+                    if outcome == "SENSOR_UNKNOWN":
+                        self.chunks.put(b"ERROR SENSOR_UNKNOWN\n")
+                        return len(payload)
                     events = ["OPENING", "OPEN_ESTIMATED", outcome, "CLOSING", "CLOSED_ESTIMATED"]
                     self.chunks.put("".join(f"{event} {attempt}\n" for event in events).encode("ascii"))
                 return len(payload)
 
         serial_port = FakeSerial()
+        output = io.StringIO()
         with tempfile.TemporaryDirectory() as directory:
             with patch("serial.Serial", return_value=serial_port), \
                  patch("students.gate.bridge_running", side_effect=lambda c: c.connected and c.process_id == os.getpid()), \
@@ -384,11 +394,21 @@ class GateBridgeCommandTests(TestCase):
                 call_command(
                     "gate_bridge", port="SIMULATED", closed_reference=True,
                     journal=str(Path(directory) / "events.sqlite3"),
-                    stdout=io.StringIO(), stderr=io.StringIO(),
+                    stdout=output, stderr=io.StringIO(),
                 )
         self.assertEqual(len([c for c in serial_port.commands if c.startswith("OPEN ")]), 1)
         self.assertFalse(GateController.objects.get(pk=1).connected)
+        if outcome == "SENSOR_UNKNOWN":
+            self.assertEqual(serial_port.commands.count("SENSORS"), 2)
+            self.assertIn("Sensor B missing echo readings", output.getvalue())
+            self.assertNotIn("Sensor A missing", output.getvalue())
         return GateCycle.objects.get(pk=serial_port.attempt_id)
+
+    def test_missing_sensor_reports_channel_without_retrying_open(self):
+        cycle = self.run_bridge_scenario("SENSOR_UNKNOWN")
+        self.assertEqual(cycle.outcome, "CANCELLED")
+        self.assertFalse(cycle.attempt.gate_opened)
+        self.assertFalse(EntryLog.objects.exists())
 
     def test_valid_id_serial_entry_and_osa_create_one_final_record(self):
         cycle = self.run_bridge_scenario("ENTERED")

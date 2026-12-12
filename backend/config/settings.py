@@ -120,9 +120,13 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # CORS Settings
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
+    "http://127.0.0.1:5173",
 ]
 
 CORS_ALLOW_CREDENTIALS = True
+
+# Lets the frontend read report download filenames (e.g. "SHESEETVAI_..._2026-11-01_to_2026-11-28.pdf").
+CORS_EXPOSE_HEADERS = ["Content-Disposition"]
 
 # Gmail credentials stay in the environment / ignored backend/.env.
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"

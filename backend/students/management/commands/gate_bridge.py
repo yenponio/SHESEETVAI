@@ -79,10 +79,10 @@ class Command(BaseCommand):
         def operator_input():
             for line in sys.stdin:
                 command = line.strip().upper()
-                if command in ("CLOSE", "STATUS"):
+                if command in ("CLOSE", "STATUS", "SENSORS"):
                     operator_commands.put(command)
                 elif command:
-                    self.stdout.write("Only CLOSE or STATUS is accepted here. OSA must authorize opening after inspection.")
+                    self.stdout.write("Use SENSORS, STATUS or CLOSE. OSA must authorize opening after inspection.")
                 if stop.is_set():
                     return
 
@@ -101,7 +101,7 @@ class Command(BaseCommand):
                 registered = True
                 self.stdout.write(self.style.SUCCESS(
                     "GATE READY. Opening requires an OSA allow decision. "
-                    "For an uncertain passage, clear both sensors and type CLOSE here."
+                    "Type SENSORS to read A and B. For an uncertain passage, clear both sensors and type CLOSE here."
                 ))
 
                 def read_serial():
@@ -118,6 +118,14 @@ class Command(BaseCommand):
                                     if values.get("fault") != "0" or values.get("mode") == "0":
                                         raise RuntimeError("Uno reported a fault or lost its closed reference.")
                                     continue
+                                if line == "ERROR SENSOR_UNKNOWN":
+                                    # Only the main loop writes to USB. Never retry OPEN.
+                                    operator_commands.put("SENSORS")
+                                if line.startswith("SENSORS ") and "unknown=1" in line.split():
+                                    name = line.split()[1]
+                                    if name in ("A", "B"):
+                                        pins = "TRIG D10 / ECHO D11" if name == "A" else "TRIG D12 / ECHO D13"
+                                        self.stdout.write(f"Sensor {name} missing echo readings ({pins}).")
                                 event = parse_event(line, shared["active_attempt"])
                                 if event:
                                     attempt, name = event
@@ -131,6 +139,8 @@ class Command(BaseCommand):
 
                 reader = threading.Thread(target=read_serial, name="gate-usb-reader", daemon=True)
                 reader.start()
+                # Read-only diagnostic snapshot before the first scan.
+                operator_commands.put("SENSORS")
                 threading.Thread(target=operator_input, name="gate-operator", daemon=True).start()
                 next_status = time.monotonic()
                 shared["status_seen"] = next_status

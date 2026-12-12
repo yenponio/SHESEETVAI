@@ -19,25 +19,90 @@ from .models import (
     AIInspection,
     GateController,
     GateCycle,
+    SystemSetting,
 )
 
-from .serializers import StudentSerializer
+from .serializers import StudentSerializer, StudentWriteSerializer
 from .gate import (GateError, queue_attempt, save_violation, lock_database,
                    cancelled_attempt, CANCELLED_OUTCOMES, bridge_running)
 
 
+def validation_failure(errors):
+    # Keep the API's {"success": False, "message": ...} shape for the frontend.
+    field, messages = next(iter(errors.items()))
+    message = messages[0] if isinstance(messages, list) and messages else str(messages)
+    return Response({"success": False, "message": str(message), "field": field,
+                     "errors": errors}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class StudentWriteMixin:
+    """Validate with StudentWriteSerializer, respond with the normal student row."""
+
+    def get_serializer_context(self):
+        # Read the barcode setting once per request, not once per student.
+        context = super().get_serializer_context()
+        context["barcode_enabled"] = SystemSetting.current().barcode_enabled
+        return context
+
+    def save_student(self, instance=None, partial=False, created=False):
+        context = self.get_serializer_context()
+        writer = StudentWriteSerializer(instance, data=self.request.data,
+                                        partial=partial, context=context)
+        if not writer.is_valid():
+            return validation_failure(writer.errors)
+        student = writer.save()
+        return Response(StudentSerializer(student, context=context).data,
+                        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
 # =========================================================
-# STUDENT LIST
+# STUDENT LIST / ADD STUDENT
 # =========================================================
 
-class StudentList(generics.ListAPIView):
-    queryset = Student.objects.all()
+class StudentList(StudentWriteMixin, generics.ListCreateAPIView):
+    queryset = Student.objects.filter(archived_at__isnull=True)
     serializer_class = StudentSerializer
 
+    def create(self, request, *args, **kwargs):
+        return self.save_student(created=True)
+
 
 # =========================================================
-# LOGIN
+# STUDENT DETAIL / EDIT INFO
 # =========================================================
+#
+# PATCH accepts JSON or multipart (for a new ID photo).
+# There is deliberately no DELETE: scans, entries and
+# offense history belong to the student record.
+#
+# =========================================================
+
+class StudentDetail(StudentWriteMixin, generics.RetrieveUpdateAPIView):
+    queryset = Student.objects.filter(archived_at__isnull=True)
+    serializer_class = StudentSerializer
+    http_method_names = ["get", "patch", "options"]
+
+    def update(self, request, *args, **kwargs):
+        return self.save_student(self.get_object(), partial=True)
+
+
+# =========================================================
+# ROSTER REMOVAL AND LOGIN
+# =========================================================
+
+class ArchiveStudent(APIView):
+    """Remove from the active roster without cascading into access or case history."""
+
+    def post(self, request, pk):
+        number = request.data.get("confirm_student_number")
+        if not isinstance(number, str) or not number:
+            return Response({"message": "Confirm the student number."}, status=400)
+        changed = Student.objects.filter(pk=pk, student_number=number,
+                                         archived_at__isnull=True).update(archived_at=timezone.now())
+        if not changed:
+            return Response({"message": "Student number did not match an active record."}, status=409)
+        return Response({"success": True})
+
 
 class LoginView(APIView):
 
@@ -76,7 +141,7 @@ class LatestScanView(APIView):
 
     def get(self, request):
         attempt = AccessAttempt.objects.filter(
-            processed=False
+            processed=False, student__archived_at__isnull=True
         ).order_by("-scan_time").first()
 
         if not attempt:
@@ -89,9 +154,9 @@ class LatestScanView(APIView):
 
         photo = None
 
-        if student.id_front:
+        if student.display_photo:
             photo = request.build_absolute_uri(
-                student.id_front.url
+                student.display_photo.url
             )
 
         return Response({
@@ -126,18 +191,37 @@ class BarcodeScanView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        print("BARCODE RECEIVED:", barcode)
+
+
+        # OSA can disable student ID barcodes in System Settings. Reject
+        # before any lookup so no gate cycle is reserved and no camera starts.
+        if not SystemSetting.current().barcode_enabled:
+            print("BARCODE REJECTED: student ID barcodes are disabled")
+            return Response(
+                {
+                    "success": False,
+                    "code": "BARCODE_DISABLED",
+                    "message": "Student ID barcode scanning is currently disabled. Please ask the OSA for assistance."
+                },
+                status=status.HTTP_403_FORBIDDEN
+            )
 
         try:
             student = Student.objects.get(
-                barcode=barcode
+                barcode=barcode, archived_at__isnull=True
             )
 
-            print(
-                "STUDENT FOUND:",
-                student.student_number,
-                student.full_name
-            )
+            # An ID with an open lost report is blocked until OSA marks it
+            # found or replaced. Rejected before any gate cycle is reserved.
+            if student.lost_id_reports.filter(status="LOST").exists():
+                return Response(
+                    {
+                        "success": False,
+                        "code": "ID_REPORTED_LOST",
+                        "message": "This ID has been reported lost and cannot be used. Please go to the OSA."
+                    },
+                    status=status.HTTP_403_FORBIDDEN
+                )
 
             # Valid ID reserves a closed gate cycle; only OSA can queue OPEN.
             try:
@@ -148,17 +232,9 @@ class BarcodeScanView(APIView):
 
             photo = None
 
-            if student.id_front:
+            if student.display_photo:
                 photo = request.build_absolute_uri(
-                    student.id_front.url
-                )
-
-                print("ID PHOTO:", photo)
-
-            else:
-                print(
-                    "NO ID PHOTO FOR:",
-                    student.student_number
+                    student.display_photo.url
                 )
 
             return Response(
@@ -177,7 +253,6 @@ class BarcodeScanView(APIView):
             )
 
         except Student.DoesNotExist:
-            print("BARCODE NOT FOUND:", barcode)
 
             return Response(
                 {
@@ -277,16 +352,6 @@ def receive_ai_result(request):
             confirmation_status="PENDING"
         )
 
-        print("")
-        print("========================================")
-        print("AI RESULT RECEIVED BY DJANGO:", result_status)
-        print("Student:", student.student_number)
-        print("Inspection ID:", inspection.id)
-        print("Violations:", violations)
-        print("Screenshot:", inspection.screenshot)
-        print("OSA Status: PENDING")
-        print("========================================")
-
         return Response(
             {
                 "success": True,
@@ -335,9 +400,9 @@ def latest_pending_inspection(request):
 
     student_photo = None
 
-    if student.id_front:
+    if student.display_photo:
         student_photo = request.build_absolute_uri(
-            student.id_front.url
+            student.display_photo.url
         )
 
     screenshot_url = None

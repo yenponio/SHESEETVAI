@@ -8,6 +8,7 @@ import {
 import { Link } from "react-router-dom";
 import { StatusBadge, Icon, EmptyState, Detail } from "../components/UI";
 import useGateCycle, { gateCycleFinished, gateMessage } from "../hooks/useGateCycle";
+import AiInspectionDetails from "../components/AiInspectionDetails";
 
 
 const OSA_DECISION_KEY =
@@ -269,10 +270,6 @@ export default function StudentPage() {
 
       if (String(activeAttemptRef.current) !== String(attemptId)) return false;
 
-      console.log(
-        "Start camera response:",
-        data
-      );
 
 
       if (
@@ -451,10 +448,6 @@ export default function StudentPage() {
 
         if (String(data.attempt_id) !== String(activeAttemptRef.current)) return;
 
-        console.log(
-          "AI result:",
-          data
-        );
 
 
         // ===============================================
@@ -758,7 +751,11 @@ setTimeout(
     const label = { CONFIRMED_ALLOW: "VIOLATION CONFIRMED", REJECTED: "CLEARED",
       CONFIRMED_DENY: "ENTRY DENIED" }[status];
     if (label) {
+      // The OSA browser may be on a different origin or computer.
       osaDecisionHandledRef.current = true;
+      setCameraActive(false);
+      setScanStatus(label);
+      if (status === "REJECTED") setViolations([]);
     }
   }, [gate.cycle?.confirmation_status]);
 
@@ -850,10 +847,6 @@ setTimeout(
 
           scanInFlightRef.current = true;
 
-          console.log(
-            "Barcode scanned:",
-            barcode
-          );
 
 
           try {
@@ -887,10 +880,6 @@ setTimeout(
               await response.json();
 
 
-            console.log(
-              "Scan response:",
-              data
-            );
 
 
             // ===========================================
@@ -1176,6 +1165,8 @@ setTimeout(
       <div className="media-caption"><span><Icon name="upc-scan" />Scan a registered ID to begin</span><span>Wait for the OSA decision before entering</span></div></div></div></section>
     <aside className="col-lg-4"><div className="card mb-3"><div className="card-body"><h2>Student identity</h2>{student ? <><div className="student-review-heading">{student.photo && <img src={student.photo} alt={`ID of ${student.name}`} />}<div><h3>{student.name}</h3><p className="text-muted small mb-0">{student.id}</p></div></div><dl className="detail-list"><Detail label="School">{student.college}</Detail><Detail label="Attempt">{activeAttemptId}</Detail></dl></> : <EmptyState icon="person-badge" title="Waiting for ID scan" message="Use the connected barcode scanner." />}</div></div>
     <div className="card mb-3"><div className="card-body"><h2>Inspection status</h2><StatusBadge icon="clipboard-check" strong>{scanStatus}</StatusBadge><div className="mt-3 small">{violations.length ? <ul className="ps-3 mb-0">{violations.map((item,index) => <li key={`${item}-${index}`}>{item}</li>)}</ul> : <p className="text-muted mb-0">{student ? "No suspected types reported." : "Ready for a new student."}</p>}</div></div></div>
-    <div className="card"><div className="card-body" role="status" aria-live="polite"><h2>Gate & passage</h2><p className="small mb-0">{hardwareGate ? gate.error || gateMessage(gate.cycle) : gateNotice || "No active gate attempt."}</p>{gate.cycle && <p className="small text-muted mt-2 mb-0">Sensor outcome: {gate.cycle.outcome.replaceAll("_", " ")}</p>}</div></div></aside></main>
+    <div className="card"><div className="card-body"><h2>Gate & passage</h2>
+      <div className="passage-section" role="status" aria-live="polite"><span className="section-label">Gate status / passage</span><p className="small mb-0">{hardwareGate ? gate.error || gateMessage(gate.cycle) : gateNotice || "No active gate attempt."}</p>{gate.cycle && <p className="small text-muted mt-2 mb-0">Sensor outcome: {gate.cycle.outcome.replaceAll("_", " ")}</p>}</div>
+      <AiInspectionDetails attemptId={student ? activeAttemptId : null} /></div></div></aside></main>
   </div>;
 }

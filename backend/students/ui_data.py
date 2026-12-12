@@ -7,7 +7,8 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from .gate import bridge_running, cycle_status
-from .models import AccessAttempt, AIInspection, EntryLog, GateController, GateCycle, ViolationEmail
+from .models import (AccessAttempt, AIInspection, EntryLog, GateController, GateCycle,
+                     LostIDReport, SystemSetting, ViolationEmail)
 from .offenses import offense_counts
 
 
@@ -82,6 +83,8 @@ def system_status(request):
         "denied_today": GateCycle.objects.filter(outcome="DENIED", attempt__scan_time__date=today).count(),
         "smtp_configured": bool(settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD and settings.DEFAULT_FROM_EMAIL),
         "timezone": settings.TIME_ZONE,
+        "barcode_enabled": SystemSetting.current().barcode_enabled,
+        "lost_ids_open": LostIDReport.objects.filter(status="LOST").count(),
         "recent_detections": [{"id": item.pk, "student_number": item.student.student_number,
             "name": item.student.full_name, "ai_result": item.ai_result,
             "decision": item.confirmation_status, "detected_at": timezone.localtime(item.detected_at).isoformat()}

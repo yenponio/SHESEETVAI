@@ -14,8 +14,8 @@ def dashboard_data(request):
     records = violation_records()
     colleges = Counter(record["college"] for record in records)
     students_with_violations = {record["studentNumber"] for record in records}
-    total_students = Student.objects.count()
-    violation_students = len(students_with_violations)
+    total_students = Student.objects.filter(archived_at__isnull=True).count()
+    violation_students = Student.objects.filter(archived_at__isnull=True, student_number__in=students_with_violations).count()
     recent_entries = EntryLog.objects.select_related("attempt__student").order_by("-entry_time", "-pk")[:10]
     logs = [{
         "studentNumber": entry.attempt.student.student_number,

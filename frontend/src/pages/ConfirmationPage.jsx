@@ -8,7 +8,7 @@ import { PageHeading, StatusBadge, ErrorState, EmptyState, LoadingState, Detail,
 const API = "http://127.0.0.1:8000/api/students/";
 const OSA_DECISION_KEY = "sheseetv_osa_decision";
 export default function ConfirmationPage() {
-  const pending = useLiveData(`${API}ai-inspection/pending/`);
+  const pending = useLiveData(`${API}ai-inspection/pending/`, 0, 1000);
   const roster = useLiveData(API);
   const camera = useLiveData("http://127.0.0.1:5000/camera-status");
   const [selection, setSelection] = useState(null);
@@ -20,10 +20,13 @@ export default function ConfirmationPage() {
   const inspection = candidate?.id === result?.inspectionId ? null : candidate;
   const currentGate = useGateCycle(inspection?.attempt_id);
   const resultGate = useGateCycle(result?.attemptId);
+  const offline = currentGate.cycle?.connected === false;
+  const expired = selection && selection.inspection.id !== inspection?.id;
+  const blocked = expired || (offline && selection?.decision !== "DENY");
   const student = roster.data?.find(item => item.student_number === inspection?.student.student_number);
   function choose(decision) { if (!processing && inspection) { setError(""); setSelection({ decision, inspection }); } }
   async function submit() {
-    if (inFlight.current || !selection) return;
+    if (inFlight.current || !selection || blocked) return;
     inFlight.current = true;
     setProcessing(true);
     setError("");
@@ -40,6 +43,7 @@ export default function ConfirmationPage() {
   }
   return <><PageHeading title="Live detection & review" description="Review the evidence. OSA authorizes entry; the sensor confirms passage."><Link className="btn btn-outline-primary" to="/"><Icon name="upc-scan" />Student scanner</Link></PageHeading>
     <ErrorState error={pending.error} />
+    {offline && <div role="alert" className="alert alert-warning">Gate offline. Allow entry and No Violation require the USB gate bridge. Check START_GATE.cmd. If the bridge restarts, scan again. Deny only if entry should be refused.</div>}
     {result && <section className="alert sh-alert" role="status" id="review-result-toast"><div className="d-flex align-items-center gap-2 mb-1"><Icon name={result.decision === "DENY" ? "shield-x" : "check2-circle"} /><strong>{result.decision === "DENY" ? "ENTRY DENIED" : result.decision === "NO" ? "No violation confirmed" : "Confirm-and-allow decision submitted"}</strong></div><div className="small">{result.name} | {result.message}</div>
       <div className="small mt-1">{result.decision === "DENY" ? "Gate remains closed. No official offense recorded." : resultGate.error || (resultGate.cycle ? gateMessage(resultGate.cycle) : "Waiting for gate acknowledgement. Entry has not been confirmed.")}</div></section>}
     <div className="row g-4 align-items-start"><div className="col-lg-7 col-xl-8"><section className="card"><div className="card-body"><div className="d-flex justify-content-between align-items-center gap-2 mb-3"><h2 className="mb-0">Captured evidence</h2><StatusBadge icon="camera-video">{camera.error ? "Camera service unavailable" : camera.data ? camera.data.active ? "Camera active" : "Camera idle" : "Checking camera"}</StatusBadge></div>
@@ -52,12 +56,12 @@ export default function ConfirmationPage() {
         <dl className="detail-list mb-3"><Detail label="College / school">{inspection.student.college}</Detail><Detail label="Email">{student?.email || "Not available"}</Detail><Detail label="Current minor offenses">{student?.offense_counts?.total_minor_offenses ?? "Not available"}</Detail><Detail label="Equivalent major offenses">{student?.offense_counts?.equivalent_major_offenses ?? "Not available"}</Detail></dl>
         <div className="suspected-box" id="detected-violation"><div className="d-flex justify-content-between mb-2"><span className="section-label">AI result - suspected</span><StatusBadge icon="camera">{inspection.ai_result}</StatusBadge></div>
           {inspection.violations.length ? <ul className="mb-0 ps-3 small">{inspection.violations.map((item,index) => <li key={`${item}-${index}`}>{item}</li>)}</ul> : <p className="small mb-0">No suspected violation detected. OSA review is still required.</p>}</div>
-        <div className="decision-actions" aria-label="OSA decisions"><button id="btn-confirm-allow" className="btn btn-soft w-100" disabled={processing} onClick={() => choose("YES")}><Icon name="door-open" />Confirm Violation and Allow Entry</button>
-          <button id="btn-no-violation" className="btn btn-outline-primary w-100" disabled={processing} onClick={() => choose("NO")}><Icon name="check2-circle" />No Violation</button>
+        <div className="decision-actions" aria-label="OSA decisions"><button id="btn-confirm-allow" className="btn btn-soft w-100" disabled={processing || offline} onClick={() => choose("YES")}><Icon name="door-open" />Confirm Violation and Allow Entry</button>
+          <button id="btn-no-violation" className="btn btn-outline-primary w-100" disabled={processing || offline} onClick={() => choose("NO")}><Icon name="check2-circle" />No Violation</button>
           <button id="btn-confirm-deny" className="btn btn-primary w-100" disabled={processing} onClick={() => choose("DENY")}><Icon name="shield-x" />Confirm Violation and Deny Entry</button></div>
         <p className="small text-muted mb-0 mt-3" id="gate-status" role="status">{currentGate.error || gateMessage(currentGate.cycle)}</p>
       </> : <EmptyState icon="person-bounding-box" title="No student awaiting review" message="All three decisions become available after the backend receives an inspection." />}
     </div></section></div></div>
-    {selection && <ConfirmDecisionModal selection={selection} busy={processing} error={error} onClose={() => setSelection(null)} onSubmit={submit} />}
+    {selection && <ConfirmDecisionModal selection={selection} busy={processing} blocked={blocked} error={expired ? "This inspection is no longer pending. Close this dialog and check the current scan." : blocked ? "Gate offline. Decision not saved. Check the USB gate bridge." : error} onClose={() => setSelection(null)} onSubmit={submit} />}
   </>;
 }

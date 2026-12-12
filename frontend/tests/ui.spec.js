@@ -73,7 +73,7 @@ test("API failures show readable error states",async({page})=>{
  await setup(page,{fail:true});for(const path of ["/dashboard","/students","/records","/scan-history","/email-notifications","/chatbot"]) {await page.goto(path);await expect(page.getByRole("alert").first()).toBeVisible();}
 });
 test("scanner starts existing camera with exact attempt and does not authorize entry",async({page})=>{
- await setup(page);await page.goto("/");const cameraStart=page.waitForRequest(request=>request.url().endsWith("/start-camera"));await page.keyboard.type("12345");await page.keyboard.press("Enter");expect((await cameraStart).postDataJSON()).toEqual({student_number:"TEST-1",attempt_id:55});await expect(page.getByRole("heading",{name:students[0].full_name})).toBeVisible();await expect(page.getByText("Gate closed. Waiting for AI inspection and OSA decision.")).toBeVisible();
+ await setup(page);await page.goto("/");await expect(page.getByRole("heading",{name:"Waiting for ID scan"})).toBeVisible();const scan=page.waitForRequest(request=>request.url().endsWith("/scan/") && request.method()==="POST");const cameraStart=page.waitForRequest(request=>request.url().endsWith("/start-camera"));await page.keyboard.type("0012345678901");await page.keyboard.press("Enter");expect((await scan).postDataJSON()).toEqual({barcode:"0012345678901"});expect((await cameraStart).postDataJSON()).toEqual({student_number:"TEST-1",attempt_id:55});await expect(page.getByRole("heading",{name:students[0].full_name})).toBeVisible();await expect(page.getByText("Gate closed. Waiting for AI inspection and OSA decision.")).toBeVisible();
 });
 
 test("mobile dialogs fit, contain focus, and restore the opener",async({page})=>{
@@ -92,4 +92,21 @@ test("review failure keeps the decision recoverable and evidence absence is expl
 });
 test("loading state is visible while data is pending",async({page})=>{
  await setup(page);await page.route("**/api/students/",async route=>{await new Promise(resolve=>setTimeout(resolve,700));await route.fulfill({json:students});});await page.goto("/students");await expect(page.getByRole("status")).toContainText("Loading records");await expect(page.getByRole("link",{name:/View profile of Alexandra/})).toBeVisible();
+});
+
+test("PASS photo loads and offline gate explains why only denial is available", async ({page}) => {
+  const calls = await setup(page);
+  await page.route("**/ai-inspection/pending/", route => route.fulfill({json:{
+    success:true, inspection:{...inspection,ai_result:"PASS",violations:[]}
+  }}));
+  await page.route("**/gate/attempts/55/", route => route.fulfill({json:{
+    attempt_id:55,phase:"WAITING_OSA",outcome:"PENDING",connected:false
+  }}));
+  await page.goto("/chatbot");
+  await expect(page.locator("#captured-student-image")).toHaveJSProperty("naturalWidth",640);
+  await expect(page.getByRole("alert")).toContainText("Gate offline");
+  await expect(page.locator("#btn-confirm-allow")).toBeDisabled();
+  await expect(page.locator("#btn-no-violation")).toBeDisabled();
+  await expect(page.locator("#btn-confirm-deny")).toBeEnabled();
+  expect(calls).toHaveLength(0);
 });

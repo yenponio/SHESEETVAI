@@ -1,0 +1,13 @@
+# AI service. Install only one optional ONNX Runtime provider package.
+numpy>=1.26
+opencv-python>=4.8
+pillow>=10
+torch>=2.2
+torchvision
+ultralytics>=8.4.104,<9
+fashn-human-parser==0.1.1
+transformers>=4.50,<6
+Flask>=3
+flask-cors
+requests
+

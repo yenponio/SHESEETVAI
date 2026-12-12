@@ -1,10 +1,12 @@
 import useLiveData from "../hooks/useLiveData";
 import { PageHeading,Detail,StatusBadge,ErrorState,Icon } from "../components/UI";
 import { gateMessage } from "../hooks/useGateCycle";
+import BarcodeSettingCard from "../components/BarcodeSettingCard";
 export default function Settings() {
   const system = useLiveData("http://127.0.0.1:8000/api/students/system-status/");
   const camera = useLiveData("http://127.0.0.1:5000/camera-status");
-  return <><PageHeading title="System settings & connections" description="Read-only operational information. Hardware and SMTP configuration remain in the existing services." /><ErrorState error={system.error} /><div className="row g-4">
+  return <><PageHeading title="System settings & connections" description="Operational information. Only the student ID barcode switch is editable here; hardware and SMTP configuration remain in the existing services." /><ErrorState error={system.error} /><div className="row g-4">
+    <div className="col-md-6"><BarcodeSettingCard /></div>
     <div className="col-md-6"><section className="card h-100"><div className="card-body"><h2><Icon name="cloud-rain" /> Rainy Day Mode</h2><StatusBadge icon="slash-circle">Not implemented</StatusBadge><p className="small text-muted mt-3 mb-0">The AI has not been trained to identify slippers. There is no backend rainy-day policy, so no interactive switch is provided. OSA can review the captured evidence manually.</p></div></section></div>
     <div className="col-md-6"><section className="card h-100"><div className="card-body"><h2><Icon name="camera-video" /> Camera</h2><StatusBadge icon="camera">{camera.error ? "Service unavailable" : camera.data ? camera.data.active ? "Active" : "Idle" : "Checking"}</StatusBadge><p className="small text-muted mt-3 mb-0">The scanner starts the existing camera service after a valid ID scan. Camera selection is not exposed as an editable setting.</p></div></section></div>
     <div className="col-md-6"><section className="card h-100"><div className="card-body"><h2><Icon name="usb-symbol" /> Arduino Uno & gate</h2><StatusBadge icon="usb-symbol">{system.data ? system.data.arduino_connected ? "Connected" : "Offline" : "Unavailable"}</StatusBadge><p className="small mt-3">{system.data?.active_cycle ? gateMessage(system.data.active_cycle) : "No active cycle reported. Physical gate position is not independently measured."}</p><p className="small text-muted mb-0">The existing USB bridge uses the Uno protocol at 9600 baud. Serial-port selection and gate timing are managed outside this UI. No gate-control buttons are provided here.</p></div></section></div>

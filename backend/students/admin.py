@@ -5,7 +5,9 @@ from .models import (
     OSAAccount,
     AccessAttempt,
     EntryLog,
-    ViolationReport
+    ViolationReport,
+    LostIDReport,
+    SystemSetting,
 )
 
 
@@ -114,3 +116,42 @@ class ViolationReportAdmin(admin.ModelAdmin):
         "student__student_number",
         "violation_type",
     )
+
+@admin.register(LostIDReport)
+class LostIDReportAdmin(admin.ModelAdmin):
+    list_display = (
+        "student",
+        "status",
+        "reported_at",
+        "resolved_at",
+    )
+
+    list_filter = (
+        "status",
+        "reported_at",
+    )
+
+    search_fields = (
+        "student__full_name",
+        "student__student_number",
+    )
+
+    raw_id_fields = (
+        "student",
+    )
+
+
+@admin.register(SystemSetting)
+class SystemSettingAdmin(admin.ModelAdmin):
+    list_display = (
+        "__str__",
+        "barcode_enabled",
+        "updated_at",
+    )
+
+    # Single settings row (pk=1), created by migration 0014.
+    def has_add_permission(self, request):
+        return not SystemSetting.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False

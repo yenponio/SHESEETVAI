@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 
 // Poll after each request completes so slow responses cannot overlap.
-export default function useLiveData(url) {
+// Changing refreshKey re-fetches immediately while keeping the current data on screen.
+export default function useLiveData(url, refreshKey = 0, intervalMs = 5000) {
   const [state, setState] = useState({ url, data: null, error: "", updatedAt: null });
 
   useEffect(() => {
+    if (!url) return undefined;   // No URL (e.g. an invalid date range): stay idle.
     let disposed = false;
     let timer;
     let active = false;
@@ -31,7 +33,7 @@ export default function useLiveData(url) {
       } finally {
         clearTimeout(timeout);
         active = false;
-        if (!disposed) timer = setTimeout(refresh, 5000);
+        if (!disposed) timer = setTimeout(refresh, intervalMs);
       }
     }
 
@@ -48,7 +50,7 @@ export default function useLiveData(url) {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [url]);
+  }, [url, refreshKey, intervalMs]);
 
   return state.url === url ? state : { data: null, error: "", updatedAt: null };
 }

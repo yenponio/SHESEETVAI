@@ -1,4 +1,4 @@
-def check_dress_code(shoulders, midriff, knees):
+def check_dress_code(shoulders, midriff, knees, *, footwear_violation=None):
 
     violations = []
 
@@ -10,6 +10,9 @@ def check_dress_code(shoulders, midriff, knees):
 
     if not knees["covered"]:
         violations.append("Knees exposed")
+
+    if footwear_violation is True:
+        violations.append("Slippers detected")
 
     passed = len(violations) == 0
 

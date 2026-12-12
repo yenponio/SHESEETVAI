@@ -67,3 +67,12 @@ backend/media/
 # Browser verification artifacts
 frontend/test-results/
 frontend/playwright-report/
+
+# Local inference dependencies, diagnostics and private uploads
+.ai-cache/
+ai/.accelerator/
+ai/.runtime/
+ai/Ultralytics/
+ai/benchmark-results.json
+backend/students/id_back/
+*.log

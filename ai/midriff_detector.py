@@ -1,10 +1,10 @@
-from parser_utils import get_label_percentage_in_region
+from parser_utils import assess
 
 
 
 VALID_COVERAGE = {
     "top",
-    "dress"
+    "dress", "pants", "skirt", "belt"
 }
 
 
@@ -47,18 +47,9 @@ def detect_midriff(mask, parser, body):
     x2 = hip_center + (hip_width * 0.35)
 
 
-    coverage = get_label_percentage_in_region(
-        mask,
-        parser,
-        x1,
-        mid_y1,
-        x2,
-        mid_y2,
-        VALID_COVERAGE
-    )
-
-
+    covered, coverage, _ = assess(mask, parser, (x1,mid_y1,x2,mid_y2),
+                                  VALID_COVERAGE, {"torso"}, MIN_COVERAGE, evidence="band")
     return {
         "coverage": coverage,
-        "covered": coverage >= MIN_COVERAGE
+        "covered": covered
     }

@@ -1,6 +1,6 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { navigation } from "../navigation";
-export default function Sidebar({ compact = false, onNavigate = () => {} }) {
+export default function Sidebar({ compact = false, onNavigate = () => {}, onToggleCompact }) {
   const navigate = useNavigate();
   function logout() { localStorage.removeItem("osaLoggedIn"); localStorage.removeItem("osaEmail"); onNavigate(); navigate("/osa"); }
   return <div className={`sidebar-inner ${compact ? "sidebar-compact" : ""}`}>
@@ -15,6 +15,8 @@ export default function Sidebar({ compact = false, onNavigate = () => {} }) {
     </nav>
     <div className="sidebar-bottom"><NavLink className="nav-link" to="/" onClick={onNavigate} title="Student scanner">
       <i className="bi bi-upc-scan" aria-hidden="true" /><span className="nav-label">Student scanner</span><span className="visually-hidden">{compact ? "Student scanner" : ""}</span></NavLink>
-      <button className="nav-link w-100" onClick={logout} title="Logout"><i className="bi bi-box-arrow-right" aria-hidden="true" /><span className="nav-label">Logout</span><span className="visually-hidden">{compact ? "Logout" : ""}</span></button></div>
+      <button className="nav-link w-100" onClick={logout} title="Logout"><i className="bi bi-box-arrow-right" aria-hidden="true" /><span className="nav-label">Logout</span><span className="visually-hidden">{compact ? "Logout" : ""}</span></button>
+      {onToggleCompact && <button className="nav-link w-100 sidebar-collapse" onClick={onToggleCompact} title={compact ? "Expand sidebar" : "Collapse sidebar"} aria-controls="desktop-navigation" aria-expanded={!compact}>
+        <i className={`bi bi-chevron-double-${compact ? "right" : "left"}`} aria-hidden="true" /><span className="nav-label">Collapse sidebar</span><span className="visually-hidden">{compact ? "Expand sidebar" : ""}</span></button>}</div>
   </div>;
 }

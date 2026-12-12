@@ -1,7 +1,8 @@
 import cv2
 import time
 import os
-from collections import Counter
+from inspection_quality import position, moved, majority, same_torso, primary_pose
+from footwear_detector import load_detector, detect_footwear
 from datetime import datetime
 
 from ultralytics import YOLO
@@ -48,7 +49,15 @@ pose_model = YOLO(
 
 print("Loading Human Parser...")
 
-parser = FashnHumanParser()
+parser = FashnHumanParser(device="cpu")
+if isinstance(parser.device, str):
+    try:
+        from acceleration import enable
+        enable(pose_model, parser)
+    except Exception as error:
+        print("Using native inference:", error)
+footwear_model = load_detector()
+ENFORCE_FOOTWEAR = os.getenv("SHESEETVAI_ENFORCE_FOOTWEAR") == "1"
 
 print("All AI Models Loaded!")
 
@@ -59,9 +68,23 @@ print("All AI Models Loaded!")
 
 CONF = 0.5
 
+# Inspection text is no longer drawn on the video. The same information is
+# published through get_live_status() and shown by the kiosk in its
+# "Gate & passage" card. Pose skeleton/box drawing (YOLO plot) is unaffected.
+# Set to True to restore the old on-video text.
+DRAW_TEXT_OVERLAY = False
+
+
+def overlay_text(frame, *args, **kwargs):
+    if DRAW_TEXT_OVERLAY and frame is not None:
+        cv2.putText(frame, *args, **kwargs)
+
 REQUIRED_STABLE_TIME = 1.0
 
 INSPECTION_FRAMES = 5
+FAST = os.getenv("SHESEETVAI_CONFIRM","adaptive") != "five"
+from itertools import count
+TRACKS = count(1)
 
 
 # ==========================================================
@@ -95,8 +118,8 @@ KEYPOINTS = {
 
 class DressCodeInspection:
 
-    def __init__(self):
-
+    def __init__(self, *, repeat_preview=False):
+        self.repeat_preview = repeat_preview
         self.reset()
 
 
@@ -108,7 +131,13 @@ class DressCodeInspection:
 
         self.inspection_state = "WAITING"
 
+        self.pose_view = None
+        self.track_id = None
+        self.timings = {}
+        self.clothing_retries = 0
+        self.anchor = None
         self.stable_start_time = None
+        self.gap_start = None
 
         self.inspection_count = 0
 
@@ -126,10 +155,53 @@ class DressCodeInspection:
 
         self.finished = False
 
+        self.set_live(message="Waiting for student")
+
         print("")
         print("========================================")
         print("AI READY FOR NEW STUDENT")
         print("========================================")
+
+
+    # ======================================================
+    # LIVE STATUS (replaces the on-video text)
+    # ======================================================
+    #
+    # Display only. Built as a new dict and assigned in one
+    # step so the Flask status request never sees a partial
+    # update from the video thread.
+    #
+    # ======================================================
+
+    def set_live(self, **fields):
+
+        status = {
+            "state": self.inspection_state,
+            "track_id": self.track_id,
+            "footwear_enforced": ENFORCE_FOOTWEAR,
+            "footwear_vote": majority(self.inspection_results, "footwear") if self.finished else None,
+            "student_detected": False,
+            "checks": None,
+            "full_body": False,
+            "message": "",
+            "hint": "",
+            "countdown": None,
+            "parser_frame": None,
+            "parser_total": INSPECTION_FRAMES,
+            "frame_results": None,
+            "final": self.final_result,
+            "violations": list(self.recorded_violations),
+            "updated_at": time.time(),
+        }
+
+        status.update(fields)
+
+        self.live = status
+
+
+    def get_live_status(self):
+
+        return dict(self.live)
 
 
     # ======================================================
@@ -150,79 +222,65 @@ class DressCodeInspection:
     # PROCESS ONE CAMERA FRAME
     # ======================================================
 
+    def restart(self, frame, message):
+        self.inspection_state = "WAITING"
+        self.pose_view = None
+        self.track_id = None
+        self.anchor = self.stable_start_time = self.gap_start = None
+        self.inspection_count = 0
+        self.inspection_results.clear()
+        self.draw_waiting_message(frame, message)
+        return frame, self.get_result()
+
     def process_frame(self, frame):
-
-        if frame is None:
-
-            return frame, self.get_result()
-
-
-        # If already finished, don't process again
         if self.finished:
-
             return frame, self.get_result()
-
-
-        # ==================================================
-        # YOLO POSE
-        # ==================================================
-
-        results = pose_model.predict(
-            frame,
-            verbose=False
-        )
-
-        annotated = frame.copy()
-
-
-        if not results:
-
-            return annotated, self.get_result()
-
-
+        if frame is None:
+            return self.restart(frame, "Waiting for camera")
+        t = time.perf_counter()
+        captured = time.monotonic()
+        results = pose_model.predict(frame, verbose=False)
+        self.timings = {"pose":round((time.perf_counter()-t)*1000,2)}
+        if not results or results[0].keypoints is None:
+            return self.restart(frame, "No student detected")
         result = results[0]
-
-        annotated = result.plot()
-        # Preserve pose/box overlays before any display/debug text is drawn.
-        evidence_frame = annotated.copy()
-
-
-        if result.keypoints is None:
-
-            self.stable_start_time = None
-
-            self.draw_waiting_message(
-                annotated,
-                "No student detected"
-            )
-
-            return annotated, self.get_result()
-
-
-        data = (
-            result.keypoints.data
-            .cpu()
-            .numpy()
-        )
-
-
-        if len(data) == 0:
-
-            self.stable_start_time = None
-
-            self.draw_waiting_message(
-                annotated,
-                "No student detected"
-            )
-
-            return annotated, self.get_result()
-
-
-        # ==================================================
-        # USE FIRST DETECTED PERSON
-        # ==================================================
-
-        person = data[0]
+        data = result.keypoints.data.cpu().numpy()
+        if not len(data):
+            return self.restart(frame, "No student detected")
+        if data.shape[1:] != (len(KEYPOINTS), 3):
+            return self.restart(frame, "Incomplete pose")
+        if len(data) > 1:
+            boxes = result.boxes.xyxy.cpu().numpy() if result.boxes is not None else None
+            index = None if boxes is None else primary_pose(
+                data, boxes, self.anchor, frame.shape, KEYPOINTS, CONF, practice=self.repeat_preview)
+            if index is None:
+                message = "Stand in the center with space around you"
+                # Skip a brief overlap without counting it as a vote or stable time.
+                if self.anchor is not None and FAST:
+                    if self.gap_start is None:
+                        self.gap_start = captured
+                    if captured - self.gap_start <= .35:
+                        self.pose_view = None
+                        self.draw_waiting_message(frame, message)
+                        return frame, self.get_result()
+                return self.restart(frame, message)
+            result = result[index]
+            person = data[index]
+            # Keep original pixel coordinates for keypoints and the parser.
+            original = frame
+            frame = original.copy()
+            for j, box in enumerate(boxes):
+                if j != index:
+                    x1, y1, x2, y2 = (max(0, int(value)) for value in box)
+                    frame[y1:y2, x1:x2] = 114
+            if self.repeat_preview:
+                x1, y1, x2, y2 = (max(0, int(value)) for value in boxes[index])
+                frame[y1:y2, x1:x2] = original[y1:y2, x1:x2]
+            annotated = result.plot(img=frame.copy())
+        else:
+            person = data[0]
+            annotated = result.plot()
+        self.pose_view = (captured, result)
 
         body = build_body_keypoints(
             person,
@@ -266,14 +324,55 @@ class DressCodeInspection:
             and ankles_visible
         )
 
+        # Same checks as the old on-video list, for the kiosk card.
+        visibility = {
+            "shoulders": bool(upper_body_visible),
+            "hips": bool(hips_visible),
+            "knees": bool(knees_visible),
+            "ankles": bool(ankles_visible),
+        }
+
+        live_base = {
+            "student_detected": True,
+            "checks": visibility,
+            "full_body": bool(full_body_visible),
+        }
+
 
         # ==================================================
         # DISPLAY BODY CHECKS
         # ==================================================
 
+        points = position(body, frame.shape)
+        # Only bridge a short lower-body dropout on a continuously visible torso.
+        # Never inspect a partial frame or carry votes across a person change.
+        if self.gap_start is not None and captured - self.gap_start > .35:
+            self.restart(annotated, "Show both knees and ankles")
+        if points is None:
+            missing = [key for key, visible in visibility.items() if not visible]
+            message = "Show both " + " and ".join(missing) if missing else "Face the camera and stand upright"
+            if FAST and same_torso(self.anchor, body, frame.shape):
+                if self.gap_start is None:
+                    self.gap_start = captured
+            else:
+                self.restart(annotated, message)
+            self.set_live(student_detected=True, checks=visibility, message=message)
+            return annotated, self.get_result()
+        if moved(self.anchor, points):
+            return self.restart(annotated, "Step back into position")
+        if self.gap_start is not None:
+            self.stable_start_time += captured - self.gap_start
+            self.gap_start = None
+        if self.anchor is None:
+            self.track_id = next(TRACKS)
+        # Slow translation is allowed, sudden changes invalidate the entire track.
+        self.anchor = points
+        evidence_frame = annotated.copy() if (
+            DRAW_TEXT_OVERLAY
+        ) else annotated
         y_text = 30
 
-        cv2.putText(
+        overlay_text(
             annotated,
             "AI Dress Code Inspection",
             (10, y_text),
@@ -330,7 +429,7 @@ class DressCodeInspection:
                 )
 
 
-            cv2.putText(
+            overlay_text(
                 annotated,
                 text,
                 (10, y_text),
@@ -352,37 +451,19 @@ class DressCodeInspection:
             if full_body_visible:
 
                 if self.stable_start_time is None:
+                    self.stable_start_time = captured
+                wait = 0 if self.repeat_preview else (.35 if FAST else REQUIRED_STABLE_TIME)
+                stable_time = captured - self.stable_start_time
+                remaining = max(0, wait - stable_time)
 
-                    self.stable_start_time = (
-                        time.monotonic()
-                    )
-
-                    print("")
-                    print(
-                        "Full body detected."
-                    )
-
-                    print(
-                        "Waiting for stable position..."
-                    )
-
-
-                stable_time = (
-                    time.monotonic()
-                    -
-                    self.stable_start_time
+                self.set_live(
+                    **live_base,
+                    message="Full body detected - hold still",
+                    countdown=round(remaining, 1),
                 )
 
 
-                remaining = max(
-                    0,
-                    REQUIRED_STABLE_TIME
-                    -
-                    stable_time
-                )
-
-
-                cv2.putText(
+                overlay_text(
                     annotated,
                     "Full body detected",
                     (10, y_text),
@@ -395,7 +476,7 @@ class DressCodeInspection:
                 y_text += 30
 
 
-                cv2.putText(
+                overlay_text(
                     annotated,
                     f"Preparing inspection: "
                     f"{remaining:.1f}s",
@@ -413,7 +494,7 @@ class DressCodeInspection:
 
                 if (
                     stable_time
-                    >= REQUIRED_STABLE_TIME
+                    >= wait
                 ):
 
                     self.inspection_state = (
@@ -447,7 +528,13 @@ class DressCodeInspection:
 
                 self.stable_start_time = None
 
-                cv2.putText(
+                self.set_live(
+                    **live_base,
+                    message="Please show full body",
+                    hint="Shoulders to ankles required",
+                )
+
+                overlay_text(
                     annotated,
                     "Please show full body",
                     (10, y_text),
@@ -459,7 +546,7 @@ class DressCodeInspection:
 
                 y_text += 30
 
-                cv2.putText(
+                overlay_text(
                     annotated,
                     "Shoulders to ankles required",
                     (10, y_text),
@@ -476,7 +563,14 @@ class DressCodeInspection:
 
         if self.inspection_state == "INSPECTING":
 
-            cv2.putText(
+            self.set_live(
+                **live_base,
+                message="Checking dress code - please stay still",
+                parser_frame=self.inspection_count + 1,
+                frame_results=self.live.get("frame_results"),
+            )
+
+            overlay_text(
                 annotated,
                 "Human Parser: ON",
                 (10, y_text),
@@ -489,7 +583,7 @@ class DressCodeInspection:
             y_text += 30
 
 
-            cv2.putText(
+            overlay_text(
                 annotated,
                 (
                     f"Inspection: "
@@ -517,10 +611,12 @@ class DressCodeInspection:
             # HUMAN PARSING
             # ==============================================
 
-            mask = parser.predict(
-                frame
-            )
-
+            t = time.perf_counter()
+            mask = parser.predict(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+            self.timings["parser"] = round((time.perf_counter()-t)*1000,2)
+            t = time.perf_counter()
+            if mask.shape != frame.shape[:2] or mask.dtype.kind not in "iu":
+                return self.restart(annotated, "Invalid parsing mask")
 
             if not self.printed_mask_info:
 
@@ -557,7 +653,11 @@ class DressCodeInspection:
             )
 
 
+            footwear = detect_footwear(frame, body, footwear_model, mask, parser)
+            self.timings["rules"] = round((time.perf_counter()-t)*1000,2)
             current_result = {
+                "clear": bool(min(person[i,2] for i in (5,6,11,12,13,14,15,16)) >= .8),
+                "footwear": footwear["violation"],
                 "shoulders":
                     shoulders["covered"],
 
@@ -576,105 +676,46 @@ class DressCodeInspection:
 
             self.inspection_count += 1
 
-
-            # ==============================================
-            # DISPLAY CURRENT RESULTS
-            # ==============================================
-
-            shoulder_status = (
-                "PASS"
-                if shoulders["covered"]
-                else "FAIL"
+            # Per-frame readings (the final result is a majority vote).
+            self.set_live(
+                **live_base,
+                message="Checking dress code - please stay still",
+                parser_frame=self.inspection_count,
+                frame_results=None if any(current_result[k] is None for k in
+                    ("shoulders", "midriff", "knees")) else {
+                    **current_result,
+                    "footwear": footwear,
+                    "midriff_coverage": round(midriff["coverage"] * 100, 1),
+                },
+                footwear=footwear,
             )
 
-            shoulder_color = (
-                (0, 255, 0)
-                if shoulders["covered"]
-                else (0, 0, 255)
+            keys = ["shoulders", "midriff", "knees"]
+            if ENFORCE_FOOTWEAR:
+                keys.append("footwear")
+            needed = INSPECTION_FRAMES // 2 + 1
+            remaining = INSPECTION_FRAMES - self.inspection_count
+            rows = self.inspection_results
+            locked = (
+                FAST and self.inspection_count >= needed
+                and all(current_result["clear"] and current_result[key] is not None
+                        and sum(row["clear"] and row[key] is current_result[key]
+                                for row in rows) >= needed for key in keys)
             )
-
-
-            cv2.putText(
-                annotated,
-                f"Shoulders: {shoulder_status}",
-                (10, y_text),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
-                shoulder_color,
-                2
+            impossible = FAST and any(
+                max(sum(row[key] is value for row in rows) for value in (True, False))
+                + remaining < needed for key in keys
             )
-
-            y_text += 30
-
-
-            midriff_status = (
-                "PASS"
-                if midriff["covered"]
-                else "FAIL"
-            )
-
-            midriff_color = (
-                (0, 255, 0)
-                if midriff["covered"]
-                else (0, 0, 255)
-            )
-
-
-            cv2.putText(
-                annotated,
-                (
-                    f"Midriff: "
-                    f"{midriff_status} "
-                    f"({midriff['coverage'] * 100:.1f}%)"
-                ),
-                (10, y_text),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.55,
-                midriff_color,
-                2
-            )
-
-            y_text += 30
-
-
-            knee_status = (
-                "PASS"
-                if knees["covered"]
-                else "FAIL"
-            )
-
-            knee_color = (
-                (0, 255, 0)
-                if knees["covered"]
-                else (0, 0, 255)
-            )
-
-
-            cv2.putText(
-                annotated,
-                f"Knees: {knee_status}",
-                (10, y_text),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
-                knee_color,
-                2
-            )
-
-            y_text += 35
-
-
-            # ==============================================
-            # ALL 5 FRAMES COMPLETE
-            # ==============================================
-
-            if (
-                self.inspection_count
-                >= INSPECTION_FRAMES
-            ):
-
-                self.finish_inspection(
-                    evidence_frame
-                )
+            if locked or (remaining == 0 and not impossible):
+                self.finish_inspection(evidence_frame)
+            elif impossible:
+                self.clothing_retries += 1
+                unclear = [key for key in keys if majority(rows, key) is None]
+                # Keep recent useful readings from this track within a five-frame window.
+                if len(rows) == INSPECTION_FRAMES:
+                    rows.pop(0)
+                self.inspection_count = len(rows)
+                self.set_live(**live_base, message="Adjust position to show " + ", ".join(unclear))
 
 
         # ==================================================
@@ -682,6 +723,14 @@ class DressCodeInspection:
         # ==================================================
 
         if self.inspection_state == "FINISHED":
+
+            self.set_live(
+                **live_base,
+                message="Inspection complete",
+                footwear=self.live.get("footwear"),
+                parser_frame=self.inspection_count,
+                frame_results=self.live.get("frame_results"),
+            )
 
             self.draw_final_result(
                 annotated
@@ -717,76 +766,15 @@ class DressCodeInspection:
         )
 
 
-        shoulder_votes = [
-            result["shoulders"]
-            for result
-            in self.inspection_results
-        ]
-
-
-        midriff_votes = [
-            result["midriff"]
-            for result
-            in self.inspection_results
-        ]
-
-
-        knee_votes = [
-            result["knees"]
-            for result
-            in self.inspection_results
-        ]
-
-
-        final_shoulders_covered = (
-            Counter(
-                shoulder_votes
-            ).most_common(1)[0][0]
-        )
-
-
-        final_midriff_covered = (
-            Counter(
-                midriff_votes
-            ).most_common(1)[0][0]
-        )
-
-
-        final_knees_covered = (
-            Counter(
-                knee_votes
-            ).most_common(1)[0][0]
-        )
-
-
-        final_shoulders = {
-            "covered":
-                final_shoulders_covered
-        }
-
-
-        final_midriff = {
-            "covered":
-                final_midriff_covered
-        }
-
-
-        final_knees = {
-            "covered":
-                final_knees_covered
-        }
-
-
-        # ==================================================
-        # FINAL DRESS CODE CHECK
-        # ==================================================
-
+        votes = [majority(self.inspection_results, key)
+                 for key in ("shoulders", "midriff", "knees")]
+        footwear = majority(self.inspection_results, "footwear")
+        if None in votes or (ENFORCE_FOOTWEAR and footwear is None):
+            self.restart(evidence_frame, "Unclear clothing or footwear - please reposition")
+            return
         final_check = check_dress_code(
-            final_shoulders,
-            final_midriff,
-            final_knees
+            *({"covered": value} for value in votes), footwear_violation=footwear if ENFORCE_FOOTWEAR else None
         )
-
 
         if final_check["passed"]:
 
@@ -818,6 +806,11 @@ class DressCodeInspection:
         # SAVE SCREENSHOT
         # ==================================================
 
+        if self.repeat_preview:
+            # Offline practice rounds never create evidence files or submit to Django.
+            self.finished = True
+            return
+
         timestamp = (
             datetime.now().strftime(
                 "%Y%m%d_%H%M%S_%f"
@@ -838,12 +831,14 @@ class DressCodeInspection:
         )
 
 
-        success = cv2.imwrite(
-            screenshot_path,
-            evidence_frame
-        )
+        t = time.perf_counter()
+        try:
+            success = cv2.imwrite(screenshot_path, evidence_frame)
+        except cv2.error:
+            success = False
 
 
+        self.timings["evidence"] = round((time.perf_counter()-t)*1000,2)
         if success:
 
             self.screenshot_saved = True
@@ -862,9 +857,10 @@ class DressCodeInspection:
 
         else:
 
-            print(
-                "ERROR: Could not save screenshot."
-            )
+            self.final_result = None
+            self.recorded_violations = []
+            self.restart(evidence_frame, "Could not save evidence - check captures folder")
+            return
 
 
         # ==================================================
@@ -922,6 +918,10 @@ class DressCodeInspection:
         frame
     ):
 
+        # The black result banner is text background; skip it with the text.
+        if not DRAW_TEXT_OVERLAY:
+            return
+
         if self.final_result == "PASS":
 
             final_text = (
@@ -956,7 +956,7 @@ class DressCodeInspection:
         )
 
 
-        cv2.putText(
+        overlay_text(
             frame,
             final_text,
             (15, 40),
@@ -976,7 +976,7 @@ class DressCodeInspection:
                 self.recorded_violations
             ):
 
-                cv2.putText(
+                overlay_text(
                     frame,
                     f"- {violation}",
                     (15, y),
@@ -990,7 +990,7 @@ class DressCodeInspection:
 
         else:
 
-            cv2.putText(
+            overlay_text(
                 frame,
                 "Violations: None",
                 (15, y),
@@ -1011,7 +1011,12 @@ class DressCodeInspection:
         message
     ):
 
-        cv2.putText(
+        self.set_live(
+            message=message,
+            hint="Stand in front of the camera, shoulders to ankles visible",
+        )
+
+        overlay_text(
             frame,
             "AI Dress Code Inspection",
             (10, 30),
@@ -1021,7 +1026,7 @@ class DressCodeInspection:
             2
         )
 
-        cv2.putText(
+        overlay_text(
             frame,
             message,
             (10, 70),

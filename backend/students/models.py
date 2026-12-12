@@ -28,6 +28,17 @@ class Student(models.Model):
         max_length=150
     )
 
+    course = models.CharField(max_length=150, blank=True)
+    year_level = models.CharField(max_length=40, blank=True)
+    student_status = models.CharField(max_length=50, blank=True)
+    date_registered = models.DateField(blank=True, null=True)
+    profile_picture = models.ImageField(upload_to="students/profiles/", blank=True, null=True)
+    archived_at = models.DateTimeField(null=True, blank=True, editable=False)
+
+    @property
+    def display_photo(self):
+        return self.profile_picture or self.id_front
+
     id_front = models.ImageField(
         upload_to="students/id_front/",
         blank=True,
@@ -399,3 +410,62 @@ class ViolationEmail(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     error = models.CharField(max_length=200, blank=True)
+
+
+# ==========================================================
+# LOST STUDENT ID
+# ==========================================================
+#
+# One row per report, linked to the existing Student record.
+# A student can have at most one open (LOST) report at a time;
+# closed reports remain as history.
+#
+# ==========================================================
+
+class LostIDReport(models.Model):
+    STATUS_CHOICES = [
+        ("LOST", "Lost"),
+        ("REPLACED", "Replaced"),
+        ("RESOLVED", "Resolved (found)"),
+    ]
+
+    student = models.ForeignKey(Student, on_delete=models.CASCADE,
+                                related_name="lost_id_reports")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES,
+                              default="LOST", db_index=True)
+    notes = models.CharField(max_length=200, blank=True)
+    reported_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-reported_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student"], condition=models.Q(status="LOST"),
+                name="one_open_lost_id_report_per_student",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.student.student_number} - {self.get_status_display()}"
+
+
+# ==========================================================
+# SYSTEM SETTINGS (singleton row, pk=1)
+# ==========================================================
+
+class SystemSetting(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    barcode_enabled = models.BooleanField(
+        default=True,
+        help_text="Allow student ID barcodes to be displayed and used for scanning.",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def current(cls):
+        setting, _ = cls.objects.get_or_create(pk=1)
+        return setting
+
+    def __str__(self):
+        return "System settings"

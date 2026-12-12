@@ -1,4 +1,4 @@
-from parser_utils import get_label_percentage_in_region
+from parser_utils import assess
 
 
 COVERED_LABELS = {
@@ -13,42 +13,15 @@ MIN_COVERAGE = 0.45
 
 def detect_knees(mask, parser, body):
 
-    left_knee = body["Left Knee"]
-    right_knee = body["Right Knee"]
+    def side(name):
+        knee = body[name+" Knee"]
+        length = body[name+" Ankle"]["y"] - knee["y"]
+        x,y = knee["x"], knee["y"]
+        r = max(2, round(length*.12))
+        return assess(mask, parser, (x-r,y-r,x+r,y+r),
+                      COVERED_LABELS, {"legs"}, MIN_COVERAGE, evidence="joint")
 
-    width = 30
-    height_top = 35
-    height_bottom = 55
-
-
-    left_coverage = get_label_percentage_in_region(
-        mask,
-        parser,
-        left_knee["x"] - width,
-        left_knee["y"] - height_top,
-        left_knee["x"] + width,
-        left_knee["y"] + height_bottom,
-        COVERED_LABELS
-    )
-
-
-    right_coverage = get_label_percentage_in_region(
-        mask,
-        parser,
-        right_knee["x"] - width,
-        right_knee["y"] - height_top,
-        right_knee["x"] + width,
-        right_knee["y"] + height_bottom,
-        COVERED_LABELS
-    )
-
-
-    return {
-        "left_coverage": left_coverage,
-        "right_coverage": right_coverage,
-
-        "covered": (
-            left_coverage >= MIN_COVERAGE and
-            right_coverage >= MIN_COVERAGE
-        )
-    }
+    left, lc, _ = side("Left")
+    right, rc, _ = side("Right")
+    return {"left_coverage": lc, "right_coverage": rc,
+            "covered": None if None in (left,right) else left and right}
