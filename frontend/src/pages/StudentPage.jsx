@@ -9,6 +9,7 @@ import { Link } from "react-router-dom";
 import { StatusBadge, Icon, EmptyState, Detail } from "../components/UI";
 import useGateCycle, { gateCycleFinished, gateMessage } from "../hooks/useGateCycle";
 import AiInspectionDetails from "../components/AiInspectionDetails";
+import { announceStandOnArea } from "../speech";
 
 
 const OSA_DECISION_KEY =
@@ -897,6 +898,8 @@ setTimeout(
               osaDecisionHandledRef.current =
                 false;
 
+
+              announceStandOnArea(data.student?.name);
 
               await displayStudent(
 
