@@ -77,3 +77,14 @@ class OsaPasswordTests(TestCase):
         self.assertIsNone(verify_osa_account("osa@example.test", "wrong"))
         self.assertEqual(self.client.post(f"{API}login/", {"email": "osa@example.test", "password": "wrong"},
                                           content_type="application/json").status_code, 401)
+
+
+class AccountRoleTests(TestCase):
+    def test_login_reports_the_account_role(self):
+        from .osa_auth import hash_password
+        OSAAccount.objects.create(email="osa@example.test", password=hash_password("pass-1234"))
+        OSAAccount.objects.create(email="guard@example.test", password=hash_password("pass-1234"), role="GUARD")
+        login = lambda email: self.client.post(f"{API}login/", {"email": email, "password": "pass-1234"},
+                                               content_type="application/json").json()
+        self.assertEqual(login("osa@example.test")["role"], "OSA")
+        self.assertEqual(login("guard@example.test")["role"], "GUARD")

@@ -54,6 +54,7 @@ class OSAAccountAdmin(admin.ModelAdmin):
     # the form stores its hash.
     list_display = (
         "email",
+        "role",
     )
 
     search_fields = (

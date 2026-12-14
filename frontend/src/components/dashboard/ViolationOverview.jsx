@@ -1,14 +1,13 @@
 import { Link } from "react-router-dom";
 import useLiveData from "../../hooks/useLiveData";
 import { EmptyState, LoadingState, ErrorState, Icon } from "../UI";
-import { MAJOR_THRESHOLD, studentSeverity } from "../../severity";
+import { studentSeverity } from "../../severity";
 
 const LIMIT = 5;
 const DAY = 86400000;
 const WEEKS = 6;
 const manilaToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
 const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);
-const shortDate = value => new Date(`${value}T00:00:00+08:00`).toLocaleDateString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" });
 
 // Group official records (one record = one minor) by student. All values come from the records API.
 function rankStudents(records) {
@@ -54,30 +53,27 @@ function weekLabel(index) {
 
 // Tiny weekly bar chart: past weeks in a muted gray, this week in the accent.
 // All rows share one scale (max) so bar heights compare across students.
-function WeeklyBars({ weeks, max }) {
-  const width = 8, gap = 3, height = 26, top = 2;
-  const total = WEEKS * width + (WEEKS - 1) * gap;
-  return <svg className="spark-bars" width={total} height={height} viewBox={`0 0 ${total} ${height}`} role="img"
+// Line sparkline: 6 weekly points on a shared scale, soft fill, this week marked in red.
+function WeeklyLine({ weeks, max }) {
+  const w = 78, h = 26, padX = 4, padTop = 4, padBottom = 3;
+  const step = (w - padX * 2) / (WEEKS - 1);
+  const pts = weeks.map((count, i) => [padX + i * step, h - padBottom - (count / max) * (h - padTop - padBottom)]);
+  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join(" ");
+  const area = `${line} L${pts[pts.length - 1][0]},${h - padBottom} L${pts[0][0]},${h - padBottom} Z`;
+  const last = pts[pts.length - 1];
+  return <svg className="spark-line" width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img"
     aria-label={`Violations per week, last ${WEEKS} weeks: ${weeks.join(", ")}`}>
-    <line x1="0" x2={total} y1={height - 0.5} y2={height - 0.5} className="spark-base" />
-    {weeks.map((count, index) => {
-      const barHeight = count ? Math.max(3, (count / max) * (height - top - 1)) : 0;
-      const x = index * (width + gap);
-      return <g key={index}>
-        <title>{`${weekLabel(index)}: ${count} ${count === 1 ? "violation" : "violations"}`}</title>
-        <rect x={x - gap / 2} y="0" width={width + gap} height={height} className="spark-hit" />
-        {count > 0 && <rect x={x} y={height - 1 - barHeight} width={width} height={barHeight} rx="2" ry="2"
-          className={index === WEEKS - 1 ? "spark-bar spark-now" : "spark-bar"} />}
-      </g>;
-    })}
+    <path d={area} className="spark-area" />
+    <path d={line} className="spark-stroke" />
+    <circle cx={last[0]} cy={last[1]} r="3.5" className="spark-end" />
+    {pts.map(([x, y], i) => <g key={i} className="spark-point">
+      <title>{`${weekLabel(i)}: ${weeks[i]} ${weeks[i] === 1 ? "violation" : "violations"}`}</title>
+      <rect x={x - step / 2} y="0" width={step} height={h} className="spark-hit" />
+      <circle cx={x} cy={y} r="3" className="spark-dot" />
+    </g>)}
   </svg>;
 }
 
-function suggestedAction(total) {
-  if (total >= MAJOR_THRESHOLD) return { text: "OSA follow-up", help: `${Math.floor(total / MAJOR_THRESHOLD)} major equivalent(s) reached` };
-  const left = MAJOR_THRESHOLD - total;
-  return { text: "Monitor", help: `${left} more minor ${left === 1 ? "violation" : "violations"} to a major equivalent` };
-}
 
 export default function ViolationOverview({ refreshKey = 0 }) {
   const { data, error } = useLiveData("http://127.0.0.1:8000/api/students/records/", refreshKey);
@@ -85,26 +81,20 @@ export default function ViolationOverview({ refreshKey = 0 }) {
   const top = ranked.slice(0, LIMIT);
   const highest = top[0]?.total || 0;
   const weekMax = Math.max(1, ...top.flatMap(entry => entry.weeks));
-  return <section className="card h-100"><div className="card-body">
-    <div className="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+  return <section className="card h-100 dash-card"><div className="card-body">
+    <div className="dash-card-head">
       <h2 className="mb-0">Students with violations</h2>
-      {data && <span className="status-badge"><Icon name="people" />{ranked.length} {ranked.length === 1 ? "student" : "students"}</span>}
+      <Link to="/students" className="btn btn-link btn-sm p-0">View all {ranked.length ? `(${ranked.length})` : ""}<Icon name="arrow-right" /></Link>
     </div>
     <ErrorState error={error} />
-    {!data && !error ? <LoadingState message="Loading violation overview..." /> : !top.length ? <EmptyState icon="shield-check" title={error ? "Overview unavailable" : "No violations yet"} message="" /> : <>
-      <div className="table-responsive"><table className="table overview-table"><thead><tr><th>#</th><th>Student</th><th>Minor violations</th><th>Major eq.</th><th>Status</th><th>Main violation</th><th>Suggested action</th><th>Last 6 weeks</th></tr></thead><tbody>
-        {top.map((entry, index) => { const severity = studentSeverity(entry.total); const change = trend(entry); const action = suggestedAction(entry.total); return <tr key={entry.studentNumber} className={`sev-row sev-row-${severity.level}`} title={severity.label}>
-          <td><span className={`rank-circle ${index < 3 ? "" : "rank-other"}`} aria-label={`Rank ${index + 1}`}>{index + 1}</span></td>
+    {!data && !error ? <LoadingState message="Loading..." /> : !top.length ? <EmptyState icon="shield-check" title={error ? "Unavailable" : "No violations yet"} message="" /> :
+      <div className="table-responsive"><table className="table overview-table dash-table"><thead><tr><th>Student</th><th>Violations</th><th>Status</th><th>Last 6 weeks</th></tr></thead><tbody>
+        {top.map(entry => { const severity = studentSeverity(entry.total); const change = trend(entry); return <tr key={entry.studentNumber} className={`sev-row sev-row-${severity.level}`} title={severity.label}>
           <td><Link className="fw-semibold text-decoration-none" to={`/students/${encodeURIComponent(entry.studentNumber)}`}>{entry.name}</Link><div className="small text-muted">{entry.studentNumber} | {entry.college}</div></td>
-          <td style={{ minWidth: 150 }}><div className="d-flex align-items-center gap-2"><span className="overview-count">{entry.total}</span><div className="overview-bar flex-grow-1" role="img" aria-label={`${entry.total} of ${highest}, the highest count shown`}><span className={`sev-${severity.level}`} style={{ width: `${highest ? Math.max(6, Math.round(entry.total / highest * 100)) : 0}%` }} /></div></div></td>
-          <td className="text-nowrap fw-semibold">{entry.major}</td>
+          <td style={{ minWidth: 130 }}><div className="d-flex align-items-center gap-2"><span className="overview-count">{entry.total}</span><div className="overview-bar flex-grow-1" role="img" aria-label={`${entry.total} of ${highest}, the highest count shown`}><span className={`sev-${severity.level}`} style={{ width: `${highest ? Math.max(6, Math.round(entry.total / highest * 100)) : 0}%` }} /></div></div></td>
           <td><span className={`sev-badge sev-level-${severity.level}`}>{severity.label}</span></td>
-          <td>{entry.mainType}<div className="small text-muted">Last: {shortDate(entry.latest)}</div></td>
-          <td><span title={action.help}>{action.text}</span><div className="small text-muted">{action.help}</div></td>
-          <td><div className="spark-cell"><WeeklyBars weeks={entry.weeks} max={weekMax} /><span className="overview-trend" title={change.help}><Icon name={change.icon} />{change.text}</span></div></td>
+          <td><div className="spark-cell"><WeeklyLine weeks={entry.weeks} max={weekMax} /><span className="overview-trend" title={change.help}><Icon name={change.icon} />{change.text}</span></div></td>
         </tr>; })}
-      </tbody></table></div>
-    </>}
-    <div className="overview-footer"><span className="small text-muted">{top.length ? `Top ${top.length} of ${ranked.length}` : ""}</span><Link to="/students" className="btn btn-outline-primary btn-sm">View all students<Icon name="arrow-right" /></Link></div>
+      </tbody></table></div>}
   </div></section>;
 }

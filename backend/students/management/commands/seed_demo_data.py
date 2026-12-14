@@ -77,6 +77,7 @@ class Command(BaseCommand):
         today = timezone.localdate()
         with transaction.atomic():
             OSAAccount.objects.get_or_create(email="osa@test.local", defaults={"password": hash_password("test1234")})
+            OSAAccount.objects.get_or_create(email="guard@test.local", defaults={"password": hash_password("test1234"), "role": "GUARD"})
             period, _ = AcademicPeriod.objects.get_or_create(
                 academic_year=f"{today.year if today.month >= 6 else today.year - 1}-{(today.year if today.month >= 6 else today.year - 1) + 1}",
                 semester="FIRST" if today.month >= 6 else "SECOND",

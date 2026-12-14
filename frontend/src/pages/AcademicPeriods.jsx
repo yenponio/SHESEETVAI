@@ -15,10 +15,10 @@ const STATUS = {
   ARCHIVED: { label: "Archived", icon: "archive" },
 };
 const longDate = value => new Date(`${value}T00:00:00`).toLocaleDateString("en-PH", { month: "long", day: "numeric", year: "numeric" });
-const range = period => `${longDate(period.start_date)} to ${longDate(period.end_date)}`;
+const shortDay = value => new Date(`${value}T00:00:00`).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+const range = period => `${shortDay(period.start_date)} – ${shortDay(period.end_date)}`;
 const manila = value => new Date(value).toLocaleString("en-PH", { timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short" });
 const nextDay = value => { const day = new Date(`${value}T00:00:00`); day.setDate(day.getDate() + 1); return day.toLocaleDateString("en-CA"); };
-const counts = period => period.counts ? `${period.counts.scans} scans | ${period.counts.violations} official violations` : "";
 
 // Suggest the academic year that contains today (June starts a new year).
 function suggestedYear() {
@@ -55,8 +55,7 @@ function PeriodForm({ onCreated }) {
   }
 
   return <section className="card h-100"><div className="card-body">
-    <h2><Icon name="calendar-plus" /> Set up a new academic period</h2>
-    <p className="small text-muted">New semesters start as <strong>Upcoming</strong> until you activate them.</p>
+    <h2><Icon name="calendar-plus" /> Add a semester</h2>
     <form onSubmit={submit} noValidate><div className="row g-3">
       <div className="col-sm-6"><label className="form-label" htmlFor={ids.year}>School year *</label>
         <input id={ids.year} className={`form-control ${invalid("academic_year")}`} value={values.academic_year} onChange={update("academic_year")} placeholder="2026-2027" maxLength={9} required /></div>
@@ -69,7 +68,7 @@ function PeriodForm({ onCreated }) {
         <input id={ids.end} type="date" className={`form-control ${invalid("end_date")}`} value={values.end_date} min={values.start_date || undefined} onChange={update("end_date")} required /></div>
     </div>
     <ErrorState error={error?.message} />
-    <button type="submit" className="btn btn-primary mt-3" disabled={busy}>{busy ? <><span className="spinner-border spinner-border-sm" />Saving...</> : <><Icon name="plus-circle" />Add academic period</>}</button>
+    <button type="submit" className="btn btn-primary mt-3" disabled={busy}>{busy ? <><span className="spinner-border spinner-border-sm" />Saving...</> : <><Icon name="plus-circle" />Add semester</>}</button>
     </form>
   </div></section>;
 }
@@ -272,51 +271,44 @@ export default function AcademicPeriods() {
   }
 
   return <>
-    <PageHeading title="Academic Period Management" description="Set up semesters. Past semesters are archived, never deleted." />
+    <PageHeading title="Academic Period Management" />
     <ErrorState error={error} />
     {notice && <div className="alert sh-alert" role="status"><Icon name="check2-circle" /> {notice}</div>}
     <ErrorState error={actionError} />
     {!data && !error ? <LoadingState message="Loading academic periods..." /> : data && <>
       <div className="row g-4 mb-4">
         <div className="col-lg-6"><section className="card h-100"><div className="card-body">
-          <div className="d-flex justify-content-between align-items-start gap-2 mb-2"><h2 className="mb-0"><Icon name="calendar-check" /> Current academic period</h2>
+          <div className="d-flex justify-content-between align-items-start gap-2 mb-2"><h2 className="mb-0"><Icon name="calendar-check" /> Current semester</h2>
             {active && <StatusBadge icon="check2-circle" strong>Active</StatusBadge>}</div>
           {active ? <>
-            <p className="h4 mt-3 mb-1">{active.semester_label}</p>
-            <p className="text-muted mb-3">School Year {active.academic_year.replace("-", "–")}</p>
-            <dl className="detail-list">
-              <Detail label="Start date">{longDate(active.start_date)}</Detail>
-              <Detail label="End date">{longDate(active.end_date)}</Detail>
-              <Detail label="Activated">{active.activated_at ? manila(active.activated_at) : null}</Detail>
-              <Detail label="Records this semester">{counts(active)}</Detail>
-            </dl>
-            <div className="alert sh-alert mt-3 mb-0">{scheduled
-              ? <><Icon name="calendar-check" /> Automatic transition: on {longDate(nextDay(active.end_date))} this semester is archived and <strong>{scheduled.label}</strong> starts with fresh records.</>
-              : <><Icon name="exclamation-triangle" /> No next semester is scheduled. When this semester ends ({longDate(active.end_date)}) it is archived automatically and the system waits, between semesters, until you activate the next one. Open the next period with <strong>View</strong> below and choose <strong>Schedule as next</strong> to switch automatically.</>}</div>
+            <p className="h4 mt-3 mb-1">{active.semester_label}, S.Y. {active.academic_year.replace("-", "–")}</p>
+            <p className="text-muted mb-3">{range(active)}</p>
+            <p className="small text-muted mb-0">{scheduled
+              ? <><Icon name="calendar-check" /> Next: <strong>{scheduled.label}</strong> starts automatically on {longDate(nextDay(active.end_date))}.</>
+              : <><Icon name="info-circle" /> No next semester scheduled.</>}</p>
           </> : gap ? <>
             <p className="h4 mt-3 mb-1">Between semesters</p>
-            <p className="text-muted">The last semester ended and was archived{gap.since ? ` on ${manila(gap.since)}` : ""}. Current pages start fresh: {gap.scans} scans and {gap.violations} official violations since then. They join the next semester when you activate it.</p>
+            <p className="text-muted">The last semester has ended.</p>
             {scheduled ? <div className="alert sh-alert mb-0"><Icon name="calendar-check" /> <strong>{scheduled.label}</strong> starts automatically on {longDate(scheduled.start_date)}.</div>
               : <div className="alert sh-alert mb-0"><Icon name="exclamation-triangle" /> Set up the next academic period and set it as active.</div>}
-          </> : <EmptyState icon="calendar-x" title="No active academic period" message="Records are not grouped by semester yet, so every page shows all records. Add a period and set it as active to start organizing by semester." />}
+          </> : <EmptyState icon="calendar-x" title="No active academic period" message="Add the current semester and set it as active." />}
         </div></section></div>
         <div className="col-lg-6"><PeriodForm onCreated={period => { setNotice(`${period.label} was added as Upcoming.`); setRefreshKey(key => key + 1); }} /></div>
       </div>
 
       <section className="card"><div className="card-body">
         <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-          <div><h2 className="mb-1"><Icon name="archive" /> Academic periods and history</h2>
+          <div><h2 className="mb-1"><Icon name="archive" /> All semesters</h2>
             </div>
           {viewing && <button className="btn btn-outline-primary btn-sm" onClick={() => setViewingPeriod(null)}><Icon name="arrow-counterclockwise" />Return to current semester</button>}
         </div>
         {!periods.length && !hasEarlier ? <EmptyState icon="calendar3" title="No academic periods yet" message="Add the current semester above to begin." /> :
-          <div className="table-responsive"><table className="table"><thead><tr><th>School year</th><th>Semester</th><th>Dates</th><th>Status</th><th>Records</th><th>Actions</th></tr></thead><tbody>
+          <div className="table-responsive"><table className="table"><thead><tr><th>School year</th><th>Semester</th><th>Dates</th><th>Status</th><th>Actions</th></tr></thead><tbody>
             {periods.map(period => { const status = STATUS[period.status]; const isViewing = viewing?.id === period.id || (period.is_active && !viewing); return <tr key={period.id}>
               <td className="text-nowrap"><strong>{period.academic_year.replace("-", "–")}</strong></td>
               <td>{period.semester_label}</td>
-              <td className="small">{range(period)}{period.archived_at && <div className="text-muted">Archived {manila(period.archived_at)}</div>}</td>
+              <td className="small text-nowrap">{range(period)}</td>
               <td><div className="d-flex flex-wrap gap-1"><StatusBadge icon={status.icon} strong={status.strong}>{status.label}</StatusBadge>{period.scheduled && <StatusBadge icon="calendar-check">Starts automatically</StatusBadge>}</div></td>
-              <td className="small">{counts(period)}</td>
               <td className="text-nowrap"><div className="btn-group btn-group-sm student-actions" role="group" aria-label={`Actions for ${period.label}`}>
                 <button type="button" className="btn btn-outline-primary" onClick={() => setDetails(period)} title={isViewing ? "Currently viewing" : "View details and records"}><Icon name="eye" />View</button>
                 <button type="button" className="btn btn-outline-primary" disabled={!period.editable} onClick={() => setEditing(period)} title={period.editable ? "Edit period details" : period.edit_blocked_reason}><Icon name="pencil-square" />Edit</button>
@@ -325,9 +317,8 @@ export default function AcademicPeriods() {
             </tr>; })}
             {hasEarlier && <tr>
               <td colSpan={2}><strong>Records before academic periods</strong></td>
-              <td className="small text-muted">Created before semesters were set up and outside every period's dates</td>
+              <td className="small text-muted">Before semesters were set up</td>
               <td><StatusBadge icon="archive">Archived</StatusBadge></td>
-              <td className="small">{earlier.scans} scans | {earlier.violations} official violations</td>
               <td className="text-nowrap"><div className="btn-group btn-group-sm student-actions"><button type="button" className="btn btn-outline-primary" disabled={viewing?.id === "none"} onClick={() => view({ id: "none", label: "Records before academic periods", is_active: false })}><Icon name="eye" />View</button></div></td>
             </tr>}
           </tbody></table></div>}

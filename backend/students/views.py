@@ -117,26 +117,48 @@ class ArchiveStudent(APIView):
         return Response({"success": True})
 
 
+@api_view(["GET"])
+def list_osa_accounts(request):
+    """Accounts whose password can be reset from System Settings (emails and roles only)."""
+    from .models import OSAAccount
+    rows = OSAAccount.objects.order_by("role", "email").values("email", "role")
+    return Response({"accounts": [{"email": r["email"], "role": r["role"]} for r in rows]})
+
+
 @api_view(["POST"])
 def change_osa_password(request):
-    """Change the signed-in OSA account password. The current password is verified
-    first; the new one is stored only as a hash. Passwords are never logged."""
+    """Change a password. Your own: confirm with your current password. Another
+    account (OSA or guard): only an OSA account may do it, confirmed with its own
+    password. The new password is stored only as a hash and never logged."""
+    from .models import OSAAccount
     from .osa_auth import hash_password
-    account = verify_osa_account(request.data.get("email"), request.data.get("current_password"))
-    if not account:
+    admin = verify_osa_account(request.data.get("email"), request.data.get("current_password"))
+    if not admin:
         return Response({"success": False, "field": "current_password",
-                         "message": "The current password is incorrect. Nothing was changed."}, status=403)
+                         "message": "Your password is incorrect. Nothing was changed."}, status=403)
+    target_email = str(request.data.get("target_email") or "").strip()
+    target = admin
+    if target_email and target_email.lower() != admin.email.lower():
+        if admin.role != "OSA":
+            return Response({"success": False, "field": "target_email",
+                             "message": "Only an OSA account can reset another account's password."}, status=403)
+        target = OSAAccount.objects.filter(email__iexact=target_email).first()
+        if not target:
+            return Response({"success": False, "field": "target_email",
+                             "message": "That account no longer exists."}, status=404)
     new = str(request.data.get("new_password") or "")
     if len(new) < 8:
         return Response({"success": False, "field": "new_password",
                          "message": "Use at least 8 characters for the new password."}, status=400)
-    if new == str(request.data.get("current_password") or ""):
+    if target == admin and new == str(request.data.get("current_password") or ""):
         return Response({"success": False, "field": "new_password",
                          "message": "The new password must be different from the current one."}, status=400)
-    account.password = hash_password(new)
-    account.save(update_fields=["password"])
-    logger.warning("OSA password changed for %s", account.email)
-    return Response({"success": True, "message": "Password changed. Use the new password from now on."})
+    target.password = hash_password(new)
+    target.save(update_fields=["password"])
+    logger.warning("Password changed for %s by %s", target.email, admin.email)
+    if target == admin:
+        return Response({"success": True, "message": "Password changed. Use the new password from now on."})
+    return Response({"success": True, "message": f"Password reset for {target.email}."})
 
 
 class LoginView(APIView):
@@ -149,6 +171,7 @@ class LoginView(APIView):
                 {
                     "success": True,
                     "email": account.email,
+                    "role": account.role,
                     "message": "Login successful"
                 },
                 status=status.HTTP_200_OK

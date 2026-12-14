@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+
 import useLiveData from "../hooks/useLiveData";
 import useGateCycle, { gateMessage } from "../hooks/useGateCycle";
 import ConfirmDecisionModal from "../components/ConfirmDecisionModal";
@@ -42,9 +42,9 @@ export default function ConfirmationPage() {
     } catch (issue) { setError(issue.message || "Cannot connect to the server. No opening has been confirmed."); }
     finally { inFlight.current = false; setProcessing(false); }
   }
-  return <><PageHeading title="Live Detection" description="Review each inspection and make a decision."><Link className="btn btn-outline-primary" to="/"><Icon name="upc-scan" />Student scanner</Link></PageHeading>
+  return <><PageHeading title="Live Detection" description="Review each inspection and make a decision." />
     <ErrorState error={pending.error} />
-    {offline && <div role="alert" className="alert alert-warning">The gate is offline. Start it in System Settings to allow entry. Deny still works.</div>}
+    {offline && <div role="alert" className="alert alert-warning">The gate is offline. Entry can't be allowed until the gate is started. Deny still works.</div>}
     {result && <section className="alert sh-alert" role="status" id="review-result-toast"><div className="d-flex align-items-center gap-2 mb-1"><Icon name={result.decision === "DENY" ? "shield-x" : "check2-circle"} /><strong>{result.decision === "DENY" ? "ENTRY DENIED" : result.decision === "NO" ? "No violation confirmed" : "Confirm-and-allow decision submitted"}</strong></div><div className="small">{result.name} | {result.message}</div>
       <div className="small mt-1">{result.decision === "DENY" ? "Gate remains closed. No official offense recorded." : resultGate.error || (resultGate.cycle ? gateMessage(resultGate.cycle) : "Waiting for gate acknowledgement. Entry has not been confirmed.")}</div></section>}
     <div className="row g-4 align-items-start"><div className="col-lg-7 col-xl-8"><section className="card"><div className="card-body"><div className="d-flex justify-content-between align-items-center gap-2 mb-3"><h2 className="mb-0">Captured evidence</h2><StatusBadge icon="camera-video">{camera.error ? "Camera off" : camera.data ? camera.data.active ? "Camera active" : "Camera idle" : "Checking camera"}</StatusBadge></div>
@@ -63,6 +63,6 @@ export default function ConfirmationPage() {
         <p className="small text-muted mb-0 mt-3" id="gate-status" role="status">{currentGate.error || gateMessage(currentGate.cycle)}</p>
       </> : <EmptyState icon="person-bounding-box" title="No student awaiting review" message="Decisions appear here when a student is scanned." />}
     </div></section></div></div>
-    {selection && <ConfirmDecisionModal remarks={remarks} setRemarks={setRemarks} selection={selection} busy={processing} blocked={blocked} error={expired ? "This inspection was already handled. Close this window." : blocked ? "The gate is offline. Decision not saved. Start the gate in System Settings." : error} onClose={() => setSelection(null)} onSubmit={submit} />}
+    {selection && <ConfirmDecisionModal remarks={remarks} setRemarks={setRemarks} selection={selection} busy={processing} blocked={blocked} error={expired ? "This inspection was already handled. Close this window." : blocked ? "The gate is offline. Decision not saved. The gate must be started first." : error} onClose={() => setSelection(null)} onSubmit={submit} />}
   </>;
 }

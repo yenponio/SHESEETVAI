@@ -1,22 +1,18 @@
 import { Link } from "react-router-dom";
 import { EmptyState, LoadingState, Icon } from "../UI";
-import { SeverityDot } from "../Severity";
 
-// Most frequently recorded official violation types for the selected period.
-// Every official record is a minor violation in this system (3 minors = 1 major equivalent).
+// Most frequently recorded violation types for the selected period.
 export default function ViolationTypesCard({ data, loading }) {
   const types = data?.violations.top_types || [];
-  return <section className="card h-100"><div className="card-body d-flex flex-column">
-    <h2 className="mb-3">Most common violations</h2>
-    {loading ? <LoadingState message="Loading violations..." /> : !types.length ? <EmptyState icon="journal-check" title="No violations yet" message="" /> :
-      <ol className="type-list list-unstyled mb-0">{types.map((item, index) => <li key={item.type}>
-        <span className={`rank-circle ${index < 3 ? "" : "rank-other"}`} aria-label={`Rank ${index + 1}`}>{index + 1}</span>
-        <div className="flex-grow-1 min-w-0">
-          <div className="d-flex justify-content-between gap-2"><strong className="text-truncate">{item.type}</strong><span className="text-nowrap fw-semibold">{item.count} <span className="text-muted fw-normal small">({item.share}%)</span></span></div>
-          <div className="d-flex align-items-center gap-2 mt-1"><div className="overview-bar flex-grow-1" role="img" aria-label={`${item.share}% of recorded violation types`}><span className="sev-yellow" style={{ width: `${Math.max(4, item.share)}%` }} /></div>
-            <span className="sev-badge sev-level-yellow"><SeverityDot level="yellow" label="Minor violation" />Minor</span></div>
-        </div>
+  return <section className="card h-100 dash-card"><div className="card-body">
+    <div className="dash-card-head">
+      <h2 className="mb-0">Most common violations</h2>
+      <Link to="/records" className="btn btn-link btn-sm p-0">View all<Icon name="arrow-right" /></Link>
+    </div>
+    {loading ? <LoadingState message="Loading..." /> : !types.length ? <EmptyState icon="journal-check" title="No violations yet" message="" /> :
+      <ol className="dash-types list-unstyled mb-0">{types.map(item => <li key={item.type}>
+        <div className="d-flex justify-content-between gap-2"><span className="text-truncate fw-semibold">{item.type}</span><span className="text-nowrap fw-semibold">{item.count} <span className="text-muted fw-normal small">({item.share}%)</span></span></div>
+        <div className="overview-bar mt-1" role="img" aria-label={`${item.share}% of recorded violation types`}><span className="sev-yellow" style={{ width: `${Math.max(4, item.share)}%` }} /></div>
       </li>)}</ol>}
-    <div className="overview-footer mt-auto"><span /><Link to="/records" className="btn btn-outline-primary btn-sm">View all violations<Icon name="arrow-right" /></Link></div>
   </div></section>;
 }

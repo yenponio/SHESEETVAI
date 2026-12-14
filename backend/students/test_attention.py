@@ -30,11 +30,11 @@ class AttentionPanelTests(TestCase):
             GateController.objects.update_or_create(pk=1, defaults={"enabled": True, "ready": True, "connected": True})
             self.assertEqual(set(self.items()), {"no_semester"})
 
-    def test_pending_reviews_and_gate_offline_are_high(self):
+    def test_pending_reviews_and_gate_offline(self):
         attempt = AccessAttempt.objects.create(student=self.student)
         AIInspection.objects.create(student=self.student, attempt=attempt)
         items = self.items()
-        self.assertEqual((items["pending_reviews"]["count"], items["pending_reviews"]["level"]), (1, "high"))
+        self.assertEqual((items["pending_reviews"]["count"], items["pending_reviews"]["link"]), (1, "/records"))
         self.assertEqual(items["gate_offline"]["level"], "high")
         self.assertEqual(self.client.get(URL).json()["items"][0]["level"], "high")  # high items first
 

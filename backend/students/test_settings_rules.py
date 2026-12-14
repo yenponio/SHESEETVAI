@@ -68,3 +68,29 @@ class ChangePasswordTests(TestCase):
         self.assertEqual(self.change("old-password", "new-password-1").status_code, 200)
         self.assertIsNone(verify_osa_account("osa@example.test", "old-password"))
         self.assertIsNotNone(verify_osa_account("osa@example.test", "new-password-1"))
+
+
+class ResetOtherAccountTests(TestCase):
+    def setUp(self):
+        OSAAccount.objects.create(email="osa@example.test", password=hash_password("osa-password"))
+        OSAAccount.objects.create(email="guard@example.test", password=hash_password("guard-password"), role="GUARD")
+
+    def reset(self, email, password, target, new="brand-new-pass"):
+        return self.client.post(f"{API}osa/change-password/", {"email": email, "current_password": password,
+                                "target_email": target, "new_password": new}, content_type="application/json")
+
+    def test_lists_accounts_without_passwords(self):
+        rows = self.client.get(f"{API}osa/accounts/").json()["accounts"]
+        self.assertEqual({(r["email"], r["role"]) for r in rows}, {("osa@example.test", "OSA"), ("guard@example.test", "GUARD")})
+        self.assertNotIn("password", rows[0])
+
+    def test_osa_resets_guard_password(self):
+        self.assertEqual(self.reset("osa@example.test", "wrong", "guard@example.test").status_code, 403)
+        self.assertEqual(self.reset("osa@example.test", "osa-password", "guard@example.test").status_code, 200)
+        self.assertIsNotNone(verify_osa_account("guard@example.test", "brand-new-pass"))
+        self.assertIsNotNone(verify_osa_account("osa@example.test", "osa-password"))
+
+    def test_guard_cannot_reset_osa_password(self):
+        response = self.reset("guard@example.test", "guard-password", "osa@example.test")
+        self.assertEqual(response.status_code, 403)
+        self.assertIsNotNone(verify_osa_account("osa@example.test", "osa-password"))

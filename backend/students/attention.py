@@ -85,8 +85,8 @@ def attention(request):
     pending_count = pending.count()
     if pending_count:
         oldest = pending.order_by("detected_at").first()
-        add("pending_reviews", "high", "Inspections waiting for an OSA decision",
-            f"Waiting since {timezone.localtime(oldest.detected_at).strftime('%I:%M %p')}.", "/chatbot", "Review now", pending_count)
+        add("pending_reviews", "medium", "Inspections waiting for the guard",
+            f"Waiting since {timezone.localtime(oldest.detected_at).strftime('%I:%M %p')}.", "/records", "View records", pending_count)
 
     reached = newly_at_threshold(scope, now - timedelta(days=RECENT_DAYS))
     if reached:

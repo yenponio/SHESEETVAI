@@ -179,6 +179,10 @@ class OSAAccount(models.Model):
         max_length=128
     )
 
+    # OSA staff use the full workspace; guards only see the gate review page.
+    ROLE_CHOICES = [("OSA", "OSA staff"), ("GUARD", "Guard")]
+    role = models.CharField(max_length=5, choices=ROLE_CHOICES, default="OSA")
+
     def __str__(self):
         return self.email
 

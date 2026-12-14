@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import useLiveData from "../hooks/useLiveData";
 import { STUDENT_API } from "../api";
+import { signOut } from "../osaSession";
 
 // Current academic period on every page; warns when none is active or it ends soon.
 function PeriodChip() {
@@ -14,7 +15,7 @@ function PeriodChip() {
 }
 export default function Topbar({ title, compact, toggleDesktop, openMobile }) {
   const navigate = useNavigate();
-  function logout() { localStorage.removeItem("osaLoggedIn"); localStorage.removeItem("osaEmail"); navigate("/osa"); }
+  function logout() { signOut(); navigate("/osa"); }
   return <header className="topbar navbar">
     <div className="d-flex align-items-center gap-3 min-w-0">
       <button className="btn btn-icon d-lg-none" onClick={openMobile} aria-label="Open navigation" aria-haspopup="dialog"><i className="bi bi-list" aria-hidden="true" /></button>
@@ -23,7 +24,6 @@ export default function Topbar({ title, compact, toggleDesktop, openMobile }) {
     </div>
     <div className="d-flex align-items-center gap-2">
       <PeriodChip />
-      <Link to="/email-notifications" className="btn btn-icon" aria-label="Email notifications"><i className="bi bi-bell" aria-hidden="true" /></Link>
       <details className="account-menu"><summary className="btn btn-account"><span className="avatar">OSA</span><span className="d-none d-md-inline">OSA account</span><i className="bi bi-chevron-down" aria-hidden="true" /></summary>
         <div className="account-dropdown"><p className="small text-muted mb-2">{localStorage.getItem("osaEmail") || "OSA workspace"}</p>
           <Link to="/settings" className="dropdown-item">System settings</Link><button className="dropdown-item" onClick={logout}>Logout</button></div>
