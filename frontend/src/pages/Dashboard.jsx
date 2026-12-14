@@ -11,6 +11,7 @@ import LostIdQuickCard from "../components/dashboard/LostIdQuickCard";
 import ReportsPanel from "../components/dashboard/ReportsPanel";
 import { ErrorState, EmptyState, LoadingState, Icon } from "../components/UI";
 import { STUDENT_API } from "../api";
+import { getViewingPeriod } from "../academicPeriod";
 
 const PERIODS = [["today", "Today"], ["week", "This week"], ["month", "This month"], ["all", "All time"]];
 
@@ -20,7 +21,8 @@ function greeting() {
 }
 
 export default function Dashboard() {
-  const [period, setPeriod] = useState("today");
+  // An archived semester has nothing "today": open it on the whole semester.
+  const [period, setPeriod] = useState(() => (getViewingPeriod() ? "all" : "today"));
   const [refreshKey, setRefreshKey] = useState(0);
   const overview = useLiveData(`${STUDENT_API}dashboard/overview/?period=${period}`, refreshKey);
   const legacy = useLiveData(`${STUDENT_API}dashboard/`, refreshKey);
@@ -29,7 +31,10 @@ export default function Dashboard() {
   const d = overview.data;
   const loading = !d && !overview.error;
   const unavailable = !d && Boolean(overview.error);
-  const periodLabel = PERIODS.find(([key]) => key === period)[1];
+  // With an academic period, "All time" and the totals mean the whole semester.
+  const span = d?.academic_period ? "semester" : "all time";
+  const periods = PERIODS.map(([key, label]) => [key, key === "all" && d?.academic_period ? "Whole semester" : label]);
+  const periodLabel = periods.find(([key]) => key === period)[1];
   const todayText = new Date().toLocaleDateString("en-PH", { timeZone: "Asia/Manila", weekday: "long", month: "long", day: "numeric", year: "numeric" });
   const updated = overview.updatedAt?.toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const c = d?.compliance;
@@ -43,7 +48,7 @@ export default function Dashboard() {
       </div>
       <div className="dashboard-controls">
         <div className="btn-group period-toggle" role="group" aria-label="Statistics period">
-          {PERIODS.map(([key, label]) => <button key={key} type="button" className={`btn btn-sm ${period === key ? "btn-primary" : "btn-outline-primary"}`} aria-pressed={period === key} onClick={() => setPeriod(key)}>{label}</button>)}
+          {periods.map(([key, label]) => <button key={key} type="button" className={`btn btn-sm ${period === key ? "btn-primary" : "btn-outline-primary"}`} aria-pressed={period === key} onClick={() => setPeriod(key)}>{label}</button>)}
         </div>
         <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setRefreshKey(key => key + 1)} title="Refresh dashboard statistics"><Icon name="arrow-clockwise" />Refresh</button>
         <span className="small text-muted text-nowrap">{updated ? `Updated ${updated}` : "Loading..."}</span>
@@ -54,9 +59,9 @@ export default function Dashboard() {
     {/* Top: overview statistics */}
     <div className="row g-3 mb-4">
       <div className="col-sm-6 col-xl-3"><MetricCard title="Registered students" icon="people" loading={loading} unavailable={unavailable} value={d?.students.total}
-        caption="All time" details={[["Compliant at latest review", d?.students.compliant, "green"], ["With violations", d?.students.with_violations, "yellow"], ["At major threshold (3+)", d?.students.at_major_threshold, "red"]]} /></div>
+        caption={d?.academic_period ? "All students; figures below: this semester" : "All time"} details={[["Compliant at latest review", d?.students.compliant, "green"], ["With violations", d?.students.with_violations, "yellow"], ["At major threshold (3+)", d?.students.at_major_threshold, "red"]]} /></div>
       <div className="col-sm-6 col-xl-3"><MetricCard title={`Official violations - ${periodLabel.toLowerCase()}`} icon="journal-check" loading={loading} unavailable={unavailable} value={d?.violations.period_total}
-        caption="Each is a minor violation" details={[["Minor violations (all time)", d?.violations.all_time_minor], ["Major equivalents (all time)", d?.violations.all_time_major_equivalents]]} /></div>
+        caption="Each is a minor violation" details={[[`Minor violations (${span})`, d?.violations.all_time_minor], [`Major equivalents (${span})`, d?.violations.all_time_major_equivalents]]} /></div>
       <div className="col-sm-6 col-xl-3"><MetricCard title={`ID scans - ${periodLabel.toLowerCase()}`} icon="upc-scan" loading={loading} unavailable={unavailable} value={d?.gate.scans}
         caption="Recorded gate attempts" details={[["Entered (sensor-confirmed)", d?.gate.entered], ["Denied by OSA", d?.gate.denied], ["Did not enter / cancelled", d?.gate.not_entered]]} /></div>
       <div className="col-sm-6 col-xl-3"><MetricCard title={`Compliance - ${periodLabel.toLowerCase()}`} icon="shield-check" loading={loading} unavailable={unavailable}

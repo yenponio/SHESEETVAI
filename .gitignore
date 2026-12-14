@@ -76,3 +76,6 @@ ai/Ultralytics/
 ai/benchmark-results.json
 backend/students/id_back/
 *.log
+
+# Real student data used by "manage.py seed_students" (personal information: keep out of git)
+backend/data/*.csv

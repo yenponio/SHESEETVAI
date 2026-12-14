@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
+import { periodUrl, useViewingPeriod } from "../academicPeriod";
 
 // Poll after each request completes so slow responses cannot overlap.
 // Changing refreshKey re-fetches immediately while keeping the current data on screen.
-export default function useLiveData(url, refreshKey = 0, intervalMs = 5000) {
+// Semester-specific endpoints follow the academic period being viewed (default: active).
+export default function useLiveData(baseUrl, refreshKey = 0, intervalMs = 5000) {
+  const viewing = useViewingPeriod();
+  const url = periodUrl(baseUrl, viewing);
   const [state, setState] = useState({ url, data: null, error: "", updatedAt: null });
 
   useEffect(() => {

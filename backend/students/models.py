@@ -2,6 +2,67 @@ from django.db import models
 
 
 # ==========================================================
+# ACADEMIC PERIOD (academic year + semester)
+# ==========================================================
+#
+# Semester-specific records (scans, AI inspections, official
+# violations) point at the period that was active when they were
+# created. Changing the active period never deletes or moves
+# records: older periods simply become archived history.
+#
+# Status: Active (is_active), Archived (was active before),
+# Upcoming (configured but never activated). An Upcoming period can be
+# "scheduled" (admin-confirmed) to start automatically when the active
+# semester ends; see academic_periods.rollover().
+#
+# ==========================================================
+
+class AcademicPeriod(models.Model):
+    SEMESTER_CHOICES = [
+        ("FIRST", "1st Semester"),
+        ("SECOND", "2nd Semester"),
+        ("SUMMER", "Summer"),
+    ]
+
+    academic_year = models.CharField(max_length=9, help_text="For example 2026-2027.")
+    semester = models.CharField(max_length=6, choices=SEMESTER_CHOICES)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    is_active = models.BooleanField(default=False, editable=False)
+    scheduled = models.BooleanField(default=False, editable=False,
+                                    help_text="Starts automatically when the active semester ends.")
+    activated_at = models.DateTimeField(null=True, blank=True, editable=False)
+    archived_at = models.DateTimeField(null=True, blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True)
+
+    class Meta:
+        ordering = ["-start_date", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["academic_year", "semester"], name="unique_academic_period"),
+            models.UniqueConstraint(fields=["is_active"], condition=models.Q(is_active=True),
+                                    name="one_active_academic_period"),
+            models.UniqueConstraint(fields=["scheduled"], condition=models.Q(scheduled=True),
+                                    name="one_scheduled_academic_period"),
+            models.CheckConstraint(condition=models.Q(start_date__lt=models.F("end_date")),
+                                   name="academic_period_start_before_end"),
+        ]
+
+    @property
+    def status(self):
+        if self.is_active:
+            return "ACTIVE"
+        return "ARCHIVED" if self.activated_at else "UPCOMING"
+
+    @property
+    def label(self):
+        return f"{self.get_semester_display()}, A.Y. {self.academic_year.replace('-', '–')}"
+
+    def __str__(self):
+        return self.label
+
+
+# ==========================================================
 # STUDENT
 # ==========================================================
 
@@ -28,12 +89,16 @@ class Student(models.Model):
         max_length=150
     )
 
+    department = models.CharField(max_length=150, blank=True)
     course = models.CharField(max_length=150, blank=True)
     year_level = models.CharField(max_length=40, blank=True)
     student_status = models.CharField(max_length=50, blank=True)
     date_registered = models.DateField(blank=True, null=True)
     profile_picture = models.ImageField(upload_to="students/profiles/", blank=True, null=True)
     archived_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # Rows created before these columns existed keep NULL here.
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True)
 
     @property
     def display_photo(self):
@@ -63,6 +128,12 @@ class Student(models.Model):
 # ==========================================================
 
 class Violation(models.Model):
+    # Semester this record belongs to (set automatically; see academic_periods.py).
+    academic_period = models.ForeignKey(
+        AcademicPeriod, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="+", db_index=True,
+    )
+
     inspection = models.ForeignKey(
         "AIInspection", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="confirmed_violations",
@@ -103,8 +174,9 @@ class OSAAccount(models.Model):
         unique=True
     )
 
+    # Stored as a Django password hash (see osa_auth.py), never as plain text.
     password = models.CharField(
-        max_length=100
+        max_length=128
     )
 
     def __str__(self):
@@ -116,6 +188,12 @@ class OSAAccount(models.Model):
 # ==========================================================
 
 class AccessAttempt(models.Model):
+    # Semester this record belongs to (set automatically; see academic_periods.py).
+    academic_period = models.ForeignKey(
+        AcademicPeriod, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="+", db_index=True,
+    )
+
     student = models.ForeignKey(
         Student,
         on_delete=models.CASCADE
@@ -124,6 +202,9 @@ class AccessAttempt(models.Model):
     scan_time = models.DateTimeField(
         auto_now_add=True
     )
+
+    # Exact barcode text read by the scanner (kept as a string, leading zeros included).
+    barcode_scanned = models.CharField(max_length=50, blank=True)
 
     has_violation = models.BooleanField(
         default=False
@@ -184,6 +265,12 @@ class EntryLog(models.Model):
 # ==========================================================
 
 class ViolationReport(models.Model):
+    # Semester this record belongs to (set automatically; see academic_periods.py).
+    academic_period = models.ForeignKey(
+        AcademicPeriod, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="+", db_index=True,
+    )
+
     inspection = models.ForeignKey(
         "AIInspection", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="violation_reports",
@@ -238,6 +325,12 @@ class ViolationReport(models.Model):
 # ==========================================================
 
 class AIInspection(models.Model):
+    # Semester this record belongs to (set automatically; see academic_periods.py).
+    academic_period = models.ForeignKey(
+        AcademicPeriod, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="+", db_index=True,
+    )
+
 
     STATUS_CHOICES = [
         ("CONFIRMED_ALLOW", "Confirmed Violation - Allow Entry"),
@@ -349,6 +442,13 @@ class AIInspection(models.Model):
         blank=True,
         null=True
     )
+
+    # OSA account that recorded the decision, and optional remarks.
+    reviewed_by = models.ForeignKey(
+        "OSAAccount", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="reviewed_inspections",
+    )
+    remarks = models.CharField(max_length=500, blank=True)
 
     # ======================================================
     # FINAL VIOLATION ALREADY SAVED

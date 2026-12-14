@@ -1,5 +1,7 @@
 import json
 
+import logging
+
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -23,8 +25,12 @@ from .models import (
 )
 
 from .serializers import StudentSerializer, StudentWriteSerializer
+from .osa_auth import verify_osa_account
 from .gate import (GateError, queue_attempt, save_violation, lock_database,
                    cancelled_attempt, CANCELLED_OUTCOMES, bridge_running)
+
+
+logger = logging.getLogger("students.views")
 
 
 def validation_failure(errors):
@@ -94,31 +100,32 @@ class ArchiveStudent(APIView):
     """Remove from the active roster without cascading into access or case history."""
 
     def post(self, request, pk):
-        number = request.data.get("confirm_student_number")
-        if not isinstance(number, str) or not number:
-            return Response({"message": "Confirm the student number."}, status=400)
-        changed = Student.objects.filter(pk=pk, student_number=number,
-                                         archived_at__isnull=True).update(archived_at=timezone.now())
-        if not changed:
-            return Response({"message": "Student number did not match an active record."}, status=409)
+        # Same administrator confirmation as academic-period changes: the OSA
+        # password is verified here against the stored hash, never in the browser.
+        from .academic_periods import confirmed_admin
+        rejected = confirmed_admin(request)
+        if rejected:
+            return rejected
+        student = Student.objects.filter(pk=pk, archived_at__isnull=True).first()
+        if not student:
+            return Response({"success": False, "message": "This student is not on the active roster."}, status=404)
+        # Soft delete: scans, inspections, violations and reports keep pointing at this row.
+        Student.objects.filter(pk=pk, archived_at__isnull=True).update(archived_at=timezone.now())
+        logger.warning("Student removed from roster: %s (id %s) by %s", student.student_number, pk,
+                       str(request.data.get("email") or "").strip())
         return Response({"success": True})
 
 
 class LoginView(APIView):
 
     def post(self, request):
-        email = request.data.get("email")
-        password = request.data.get("password")
-
-        account = OSAAccount.objects.filter(
-            email=email,
-            password=password
-        ).first()
+        account = verify_osa_account(request.data.get("email"), request.data.get("password"))
 
         if account:
             return Response(
                 {
                     "success": True,
+                    "email": account.email,
                     "message": "Login successful"
                 },
                 status=status.HTTP_200_OK
@@ -225,7 +232,7 @@ class BarcodeScanView(APIView):
 
             # Valid ID reserves a closed gate cycle; only OSA can queue OPEN.
             try:
-                attempt, hardware_gate = queue_attempt(student)
+                attempt, hardware_gate = queue_attempt(student, barcode)
             except GateError as error:
                 return Response({"success": False, "message": str(error),
                                  "code": error.code}, status=409)
@@ -501,7 +508,11 @@ def review_ai_inspection(request):
         "YES": "CONFIRMED_ALLOW", "NO": "REJECTED", "DENY": "CONFIRMED_DENY",
     }[decision]
     inspection.reviewed_at = timezone.now()
-    inspection.save(update_fields=["confirmation_status", "reviewed_at"])
+    # Optional: the OSA account that recorded the decision and remarks.
+    reviewer = OSAAccount.objects.filter(email__iexact=str(request.data.get("reviewer_email") or "").strip()).first()
+    inspection.reviewed_by = reviewer if request.data.get("reviewer_email") else None
+    inspection.remarks = str(request.data.get("remarks") or "").strip()[:500]
+    inspection.save(update_fields=["confirmation_status", "reviewed_at", "reviewed_by", "remarks"])
     attempt.has_violation = decision != "NO"
     attempt.violation_type = (", ".join(inspection.violations) or "OSA-confirmed dress-code violation") if decision != "NO" else ""
     attempt.save(update_fields=["has_violation", "violation_type"])

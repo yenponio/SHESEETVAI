@@ -46,7 +46,7 @@ class StudentWriteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Student
-        fields = ["student_number", "barcode", "full_name", "email", "college", "id_front",
+        fields = ["student_number", "barcode", "full_name", "email", "college", "department", "id_front", "id_back",
                   "course", "year_level", "student_status", "date_registered", "profile_picture"]
         extra_kwargs = {
             # Uniqueness is checked in validate_student_number() with a clearer message.
@@ -57,6 +57,7 @@ class StudentWriteSerializer(serializers.ModelSerializer):
             # Uniqueness of a nullable barcode is checked in validate().
             "barcode": {"required": False, "allow_null": True, "allow_blank": True, "validators": []},
             "id_front": {"required": False, "allow_null": True},
+            "id_back": {"required": False, "allow_null": True},
         }
 
     def validate_student_number(self, value):
@@ -98,6 +99,11 @@ class StudentWriteSerializer(serializers.ModelSerializer):
     def validate_profile_picture(self, image):
         if image and image.size > MAX_ID_PHOTO_BYTES:
             raise serializers.ValidationError("Profile picture must be 5 MB or smaller.")
+        return image
+
+    def validate_id_back(self, image):
+        if image and image.size > MAX_ID_PHOTO_BYTES:
+            raise serializers.ValidationError("ID photo must be 5 MB or smaller.")
         return image
 
     def validate_id_front(self, image):

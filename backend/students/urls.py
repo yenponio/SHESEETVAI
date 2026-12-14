@@ -19,6 +19,8 @@ from .gate_views import gate_attempt_status
 from .ui_data import audit_data, notification_data, system_status
 from .lost_ids import lost_ids, lost_id_status, barcode_setting
 from .dashboard_overview import dashboard_overview, report_download
+from .academic_periods import (academic_periods, activate_academic_period, delete_academic_period, edit_academic_period,
+                               unschedule_academic_period)
 
 
 urlpatterns = [
@@ -29,6 +31,11 @@ urlpatterns = [
     path("lost-ids/", lost_ids, name="lost-ids"),
     path("lost-ids/<int:report_id>/status/", lost_id_status, name="lost-id-status"),
     path("settings/barcode/", barcode_setting, name="barcode-setting"),
+    path("academic-periods/", academic_periods, name="academic-periods"),
+    path("academic-periods/<int:period_id>/activate/", activate_academic_period, name="academic-period-activate"),
+    path("academic-periods/<int:period_id>/unschedule/", unschedule_academic_period, name="academic-period-unschedule"),
+    path("academic-periods/<int:period_id>/delete/", delete_academic_period, name="academic-period-delete"),
+    path("academic-periods/<int:period_id>/edit/", edit_academic_period, name="academic-period-edit"),
     path("audit/", audit_data, name="audit-data"),
     path("notifications/", notification_data, name="notification-data"),
     path("system-status/", system_status, name="system-status"),

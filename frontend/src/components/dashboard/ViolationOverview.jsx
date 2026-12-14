@@ -70,6 +70,6 @@ export default function ViolationOverview({ refreshKey = 0 }) {
         </tr>; })}
       </tbody></table></div>
     </>}
-    <div className="overview-footer"><span className="small text-muted">{top.length ? `Bar length is relative to the highest count shown (${highest}). Showing top ${top.length} of ${ranked.length}.` : "Accumulated official history (all time)."}</span><Link to="/students" className="btn btn-outline-primary btn-sm">View all students<Icon name="arrow-right" /></Link></div>
+    <div className="overview-footer"><span className="small text-muted">{top.length ? `Bar length is relative to the highest count shown (${highest}). Showing top ${top.length} of ${ranked.length}.` : `Accumulated official history (${data?.academic_period ? data.academic_period.label : "all time"}).`}</span><Link to="/students" className="btn btn-outline-primary btn-sm">View all students<Icon name="arrow-right" /></Link></div>
   </div></section>;
 }

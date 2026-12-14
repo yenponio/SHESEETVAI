@@ -9,6 +9,7 @@ from django.views.decorators.http import require_GET
 from .gate import bridge_running, cycle_status
 from .models import (AccessAttempt, AIInspection, EntryLog, GateController, GateCycle,
                      LostIDReport, SystemSetting, ViolationEmail)
+from .academic_periods import Scope, ScopeError, resolve_scope
 from .offenses import offense_counts
 
 
@@ -36,7 +37,11 @@ def audit_row(attempt):
 @require_GET
 @never_cache
 def audit_data(request):
-    rows = AccessAttempt.objects.select_related("student", "gate_cycle").prefetch_related("ai_inspections").order_by("-scan_time", "-pk")
+    try:
+        scope = resolve_scope(request)
+    except ScopeError as error:
+        return JsonResponse({"success": False, "message": str(error)}, status=400)
+    rows = scope.apply(AccessAttempt.objects.all()).select_related("student", "gate_cycle").prefetch_related("ai_inspections").order_by("-scan_time", "-pk")
     if request.GET.get("student_number"):
         rows = rows.filter(student__student_number=request.GET["student_number"])
     if request.GET.get("q"):
@@ -46,13 +51,18 @@ def audit_data(request):
         rows = rows.filter(gate_cycle__outcome=outcome)
     result = page_data(rows, request, audit_row)
     result["entered_total"] = rows.filter(entered=True).count()
+    result["academic_period"] = scope.payload()
     return JsonResponse(result)
 
 
 @require_GET
 @never_cache
 def notification_data(request):
-    rows = ViolationEmail.objects.select_related("report__student").order_by("-created_at", "-pk")
+    try:
+        scope = resolve_scope(request)
+    except ScopeError as error:
+        return JsonResponse({"success": False, "message": str(error)}, status=400)
+    rows = scope.apply(ViolationEmail.objects.all(), "report__academic_period").select_related("report__student").order_by("-created_at", "-pk")
     if request.GET.get("q"):
         rows = rows.filter(Q(report__student__full_name__icontains=request.GET["q"]) | Q(report__student__student_number__icontains=request.GET["q"]))
     if request.GET.get("status"):
@@ -61,11 +71,13 @@ def notification_data(request):
         student = notice.report.student
         return {"id": notice.pk, "student_number": student.student_number,
                 "name": student.full_name, "email": student.email,
-                "violation": notice.report.violation_type, **offense_counts(student.pk),
+                "violation": notice.report.violation_type, **offense_counts(student.pk, scope),
                 "created_at": timezone.localtime(notice.created_at).isoformat(),
                 "sent_at": timezone.localtime(notice.sent_at).isoformat() if notice.sent_at else None,
                 "status": notice.status, "error": notice.error}
-    return JsonResponse(page_data(rows, request, serialize))
+    result = page_data(rows, request, serialize)
+    result["academic_period"] = scope.payload()
+    return JsonResponse(result)
 
 
 @require_GET

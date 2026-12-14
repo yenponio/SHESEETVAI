@@ -50,14 +50,21 @@ class ViolationAdmin(admin.ModelAdmin):
 
 @admin.register(OSAAccount)
 class OSAAccountAdmin(admin.ModelAdmin):
+    # Passwords are stored as hashes and never listed. Typing a new password in
+    # the form stores its hash.
     list_display = (
         "email",
-        "password",
     )
 
     search_fields = (
         "email",
     )
+
+    def save_model(self, request, obj, form, change):
+        from .osa_auth import hash_password, is_hashed
+        if obj.password and not is_hashed(obj.password):
+            obj.password = hash_password(obj.password)
+        super().save_model(request, obj, form, change)
 
 @admin.register(AccessAttempt)
 class AccessAttemptAdmin(admin.ModelAdmin):

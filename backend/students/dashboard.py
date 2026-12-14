@@ -5,18 +5,22 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
 from .models import EntryLog, Student
-from .records import violation_records
+from .records import scope_or_error, violation_records
 
 
 @never_cache
 def dashboard_data(request):
+    scope, error = scope_or_error(request)
+    if error:
+        return error
     today = timezone.localdate()
-    records = violation_records()
+    records = violation_records(scope=scope)
+    entries = scope.apply(EntryLog.objects.all(), "attempt__academic_period")
     colleges = Counter(record["college"] for record in records)
     students_with_violations = {record["studentNumber"] for record in records}
     total_students = Student.objects.filter(archived_at__isnull=True).count()
     violation_students = Student.objects.filter(archived_at__isnull=True, student_number__in=students_with_violations).count()
-    recent_entries = EntryLog.objects.select_related("attempt__student").order_by("-entry_time", "-pk")[:10]
+    recent_entries = entries.select_related("attempt__student").order_by("-entry_time", "-pk")[:10]
     logs = [{
         "studentNumber": entry.attempt.student.student_number,
         "name": entry.attempt.student.full_name,
@@ -25,7 +29,7 @@ def dashboard_data(request):
         "time": timezone.localtime(entry.entry_time).isoformat(),
     } for entry in recent_entries]
     return JsonResponse({
-        "students_today": EntryLog.objects.filter(entry_time__date=today).count(),
+        "students_today": entries.filter(entry_time__date=today).count(),
         "total_violations": len(records),
         "violations_today": sum(record["date"] == today.isoformat() for record in records),
         "average_scan_time": "Not available",

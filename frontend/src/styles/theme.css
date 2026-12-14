@@ -498,3 +498,26 @@ html.theme-red.theme-pastel .ai-details, html.theme-red.theme-pastel .review-sta
 html.theme-red.theme-pastel .empty-state > i { color:var(--p-pastel-2); }
 html.theme-red.theme-pastel .media-frame, html.theme-red.theme-pastel .suspected-box, html.theme-red.theme-pastel .evidence-thumb { background:var(--p-page); border-color:var(--p-border); }
 html.theme-red.theme-pastel .login-card { border-top:4px solid var(--p-pastel-2); }
+
+/* Grouped sidebar navigation */
+.sidebar-nav { display:flex; flex-direction:column; gap:14px; }
+.nav-group .nav-caption { text-transform:uppercase; margin:0 0 6px; }
+.sidebar-compact .sidebar-nav { gap:8px; }
+.sidebar-compact .nav-group + .nav-group { border-top:1px solid var(--shesee-border); padding-top:8px; }
+
+/* Reports section */
+.reports-toolbar { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px 20px; border:1px solid var(--shesee-border); border-radius:12px; background:var(--shesee-bg-light); padding:14px 16px; margin-bottom:16px; }
+.reports-toolbar .reports-scope { display:grid; gap:2px; min-width:0; }
+.reports-toolbar .reports-scope strong { font-size:.88rem; }
+.reports-toolbar .reports-range { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; }
+.report-card h3 { font-size:.92rem; font-weight:650; }
+.report-card .report-description { font-size:.78rem; color:var(--shesee-muted); margin-bottom:12px; min-height:3.6em; }
+.report-card .report-contents { font-size:.72rem; color:var(--shesee-muted); border-top:1px solid var(--shesee-border); padding-top:10px; margin:12px 0; }
+.report-card .report-contents ul { padding-left:16px; margin:4px 0 0; }
+.report-card .report-format { font-size:.68rem; color:var(--shesee-muted); text-align:center; margin-top:6px; }
+html.theme-red .reports-toolbar { background:#FAFAFA; border-color:#E5E5E5; }
+html.theme-red.theme-dark .reports-toolbar { background:var(--d-surface-2); border-color:var(--d-border); }
+.report-card .metric-details { margin-top:0; }
+
+.period-delete-confirm { color:#B83A3A; border-color:#B83A3A; background:#FFFFFF; }
+.period-delete-confirm:hover:not(:disabled) { color:#FFFFFF; background:#B83A3A; border-color:#B83A3A; }

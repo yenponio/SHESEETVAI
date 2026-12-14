@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import useLiveData from "../../hooks/useLiveData";
 import { ErrorState, Icon } from "../UI";
 import { STUDENT_API } from "../../api";
+import { periodUrl, getViewingPeriod } from "../../academicPeriod";
 
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
 const monthStart = () => `${today().slice(0, 8)}01`;
@@ -10,23 +11,34 @@ const monthStart = () => `${today().slice(0, 8)}01`;
 // file = filename stem used if the server's filename header cannot be read.
 // count = number of records the PDF will list, taken from the same preview data (when available).
 const REPORTS = [
-  { kind: "violations", file: "Violation_Summary", icon: "journal-text", name: "Violation summary",
-    description: "Summary statistics, most common violation types and every official violation in the range.",
-    preview: d => [["Violations", d.violations.period_total], ["Most common", d.violations.top_types[0]?.type || "None"]],
+  { kind: "violations", file: "Violation_Summary", icon: "journal-text", name: "Violation Summary",
+    description: "Official violations in the date range: totals, categories, offense levels and findings.",
+    preview: d => [["Official violations", d.violations.period_total], ["Most common type", d.violations.top_types[0]?.type || "None"],
+      [`Major equivalents (${span(d)})`, d.violations.all_time_major_equivalents]],
+    contents: ["Summary of statistics", "Violation categories with chart", "Minor and major offense levels", "Official violation records", "Summary of findings"],
     count: d => [d.violations.period_total, "official violation", "official violations"] },
-  { kind: "students", file: "Student_Violations", icon: "people", name: "Student violations",
-    description: "Students with violations in the range, their all-time minor total, major equivalent and status.",
-    preview: d => [["At major threshold (all time)", d.students.at_major_threshold], ["With violations (all time)", d.students.with_violations]],
+  { kind: "students", file: "Student_Violations", icon: "people", name: "Student Violations",
+    description: "Each student with violations: ID, name, college, minor and major counts, and status.",
+    preview: d => [[`With violations (${span(d)})`, d.students.with_violations], [`At major threshold (${span(d)})`, d.students.at_major_threshold]],
+    contents: ["Summary of statistics", "Violations by college with chart", "Student violation records"],
     count: () => null },
-  { kind: "gate", file: "Entry_Gate_Activity", icon: "door-open", name: "Entry & gate activity",
-    description: "Every ID scan with AI result, OSA decision and gate outcome.",
-    preview: d => [["Scans", d.gate.scans], ["Entered", d.gate.entered], ["Denied", d.gate.denied]],
+  { kind: "gate", file: "Entry_Gate_Activity", icon: "door-open", name: "Entry and Gate Activity",
+    description: "Every barcode scan with date, time, AI result, OSA decision and gate outcome.",
+    preview: d => [["Barcode scans", d.gate.scans], ["Successful entries", d.gate.entered], ["Denied entries", d.gate.denied]],
+    contents: ["Summary of statistics", "Gate outcomes with chart", "Scan and gate transactions"],
     count: d => [d.gate.scans, "ID scan", "ID scans"] },
-  { kind: "compliance", file: "Dress_Code_Compliance", icon: "camera", name: "Dress-code compliance",
-    description: "Every AI inspection with the OSA decision and compliance classification.",
-    preview: d => [["Inspections", d.compliance.inspections], ["Compliance rate", d.compliance.rate === null ? "No reviews" : `${d.compliance.rate}%`]],
+  { kind: "compliance", file: "Dress_Code_Compliance", icon: "camera", name: "Dress-Code Compliance",
+    description: "Every AI inspection with its AI classification, OSA decision and compliance result.",
+    preview: d => [["AI inspections", d.compliance.inspections], ["Compliant / non-compliant", `${d.compliance.compliant} / ${d.compliance.non_compliant}`],
+      ["Compliance rate", d.compliance.rate === null ? "No reviews" : `${d.compliance.rate}%`]],
+    contents: ["Summary of statistics", "OSA decisions with chart", "Inspection records"],
     count: d => [d.compliance.inspections, "AI inspection", "AI inspections"] },
 ];
+
+const longDate = value => new Date(`${value}T00:00:00`).toLocaleDateString("en-PH", { month: "long", day: "numeric", year: "numeric" });
+
+// Totals cover the academic period when one applies, otherwise every record.
+const span = d => (d.academic_period ? "semester" : "all time");
 
 // Filename from the server's Content-Disposition header (exposed via CORS), else the same pattern.
 function filenameFrom(response, report, start, end) {
@@ -41,10 +53,12 @@ function downloadedText(downloaded) {
   return total ? `${total} ${total === 1 ? one : many} in this date range.` : `no ${many} in this date range (the PDF states this).`;
 }
 
-export default function ReportsPanel({ refreshKey = 0 }) {
+export default function ReportsPanel({ refreshKey = 0, heading = true }) {
   const startId = useId(), endId = useId();
-  const [start, setStart] = useState(monthStart);
-  const [end, setEnd] = useState(today);
+  // An archived period opens on its own dates; the current one on this month.
+  const viewing = getViewingPeriod();
+  const [start, setStart] = useState(() => viewing?.start_date || monthStart());
+  const [end, setEnd] = useState(() => viewing?.end_date || today());
   const [downloading, setDownloading] = useState("");
   const [downloadError, setDownloadError] = useState("");
   const [downloaded, setDownloaded] = useState(null);   // { name, count }
@@ -59,7 +73,7 @@ export default function ReportsPanel({ refreshKey = 0 }) {
     if (!valid || downloading) return;
     setDownloading(report.kind); setDownloadError(""); setDownloaded(null);
     try {
-      const response = await fetch(`${STUDENT_API}reports/${report.kind}/?${query}`, { cache: "no-store" });
+      const response = await fetch(periodUrl(`${STUDENT_API}reports/${report.kind}/?${query}`), { cache: "no-store" });
       const type = response.headers.get("Content-Type") || "";
       if (!response.ok || !type.includes("application/pdf")) {
         const body = await response.json().catch(() => ({}));
@@ -84,23 +98,37 @@ export default function ReportsPanel({ refreshKey = 0 }) {
     }
   }
 
+  const period = data?.academic_period;
+  const semester = period?.start_date ? period : viewing?.start_date ? viewing : null;
+  const preset = (from, to) => { setStart(from); setEnd(to); };
+
   return <section className="card"><div className="card-body">
-    <div className="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
-      <div><h2 className="mb-1">Reports</h2><p className="small text-muted mb-0">Preview the numbers for a date range, then download any report as a printable PDF.</p></div>
-      <div className="d-flex flex-wrap gap-2">
+    <div className="mb-3">{heading && <h2 className="mb-1">Reports</h2>}
+      <p className="small text-muted mb-0">Preview the figures for a date range, then download an official report as an A4 portrait PDF. Each PDF lists the same figures shown here.</p></div>
+    <div className="reports-toolbar">
+      <div className="reports-scope"><span className="form-label mb-0">Academic period</span>
+        <strong>{period?.label || (data ? "All records (no academic period configured)" : "Loading...")}</strong>
+        {valid && <span className="small text-muted">Coverage: {longDate(start)} to {longDate(end)}</span>}</div>
+      <div className="reports-range">
         <div><label className="form-label" htmlFor={startId}>From</label><input id={startId} type="date" className="form-control form-control-sm" value={start} max={end || undefined} onChange={event => setStart(event.target.value)} /></div>
         <div><label className="form-label" htmlFor={endId}>To</label><input id={endId} type="date" className="form-control form-control-sm" value={end} min={start || undefined} onChange={event => setEnd(event.target.value)} /></div>
+        <div className="btn-group" role="group" aria-label="Date range presets">
+          <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => preset(monthStart(), today())}>This month</button>
+          {semester && <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => preset(semester.start_date, semester.end_date < today() || viewing ? semester.end_date : today())}>Whole semester</button>}
+        </div>
       </div>
     </div>
     {!valid && <ErrorState error="Choose a start date on or before the end date." />}
     {valid && <ErrorState error={preview.error} />}
     <ErrorState error={downloadError} />
     {downloaded && <div className="alert sh-alert d-flex justify-content-between align-items-start gap-2" role="status"><span><Icon name="check-circle" /> <strong>{downloaded.name}</strong> downloaded - {downloadedText(downloaded)} Open it with a PDF reader such as Adobe Acrobat.</span><button type="button" className="btn-close" aria-label="Dismiss" onClick={() => setDownloaded(null)} /></div>}
-    <div className="row g-3">{REPORTS.map(report => <div className="col-md-6 col-xl-3" key={report.kind}><div className="report-card h-100">
-      <div className="d-flex align-items-center gap-2 mb-2"><span className="stat-icon report-icon"><Icon name={report.icon} /></span><h3 className="h6 mb-0">{report.name}</h3></div>
-      <p className="small text-muted">{report.description}</p>
-      <dl className="metric-details mb-3">{(data ? report.preview(data) : [["Loading", "..."]]).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <div className="row g-3">{REPORTS.map(report => <div className="col-md-6 col-xl-3" key={report.kind}><article className="report-card h-100" aria-labelledby={`report-${report.kind}`}>
+      <div className="d-flex align-items-center gap-2 mb-2"><span className="stat-icon report-icon"><Icon name={report.icon} /></span><h3 id={`report-${report.kind}`} className="mb-0">{report.name}</h3></div>
+      <p className="report-description">{report.description}</p>
+      <dl className="metric-details mb-0">{(data ? report.preview(data) : [["Loading", "..."]]).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <div className="report-contents"><span className="fw-semibold">Contents</span><ul>{report.contents.map(item => <li key={item}>{item}</li>)}</ul></div>
       <button type="button" className="btn btn-outline-primary btn-sm w-100 mt-auto" disabled={!valid || Boolean(downloading)} onClick={() => download(report)}>{downloading === report.kind ? <><span className="spinner-border spinner-border-sm" />Preparing...</> : <><Icon name="file-earmark-pdf" />Download PDF</>}</button>
-    </div></div>)}</div>
+      <div className="report-format">PDF | A4 portrait</div>
+    </article></div>)}</div>
   </div></section>;
 }

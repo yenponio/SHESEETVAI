@@ -28,10 +28,18 @@ class StudentEditingTests(TestCase):
         return self.client.patch(f"{API}{pk or self.student.pk}/", fields, content_type="application/json")
 
     def test_archive_preserves_history_and_blocks_lookup(self):
+        from .models import OSAAccount
+        from .osa_auth import hash_password
+        OSAAccount.objects.create(email="osa@example.test", password=hash_password("correct horse"))
         attempt = AccessAttempt.objects.create(student=self.student)
         path = f"{API}{self.student.pk}/archive/"
-        self.assertEqual(self.client.post(path, {"confirm_student_number": "wrong"}).status_code, 409)
-        self.assertEqual(self.client.post(path, {"confirm_student_number": "2001"}).status_code, 200)
+        confirm = lambda password: self.client.post(path, {"email": "osa@example.test", "password": password,
+                                                           "confirm": True}, content_type="application/json")
+        self.assertEqual(self.client.post(path, {"confirm_student_number": "2001"}).status_code, 400)  # old flow refused
+        self.assertEqual(confirm("wrong").status_code, 403)
+        self.assertEqual(self.client.get(API).json()[0]["student_number"], "2001")  # nothing removed yet
+        self.assertEqual(confirm("correct horse").status_code, 200)
+        self.assertEqual(confirm("correct horse").status_code, 404)  # already removed
         self.assertEqual(self.client.get(API).json(), [])
         self.assertEqual(self.client.post(API + "scan/", {"barcode": "5550001"}).status_code, 404)
         self.assertEqual(AccessAttempt.objects.get(pk=attempt.pk).student_id, self.student.pk)

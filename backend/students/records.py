@@ -4,6 +4,7 @@ from django.db.models import Count
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
+from .academic_periods import Scope, ScopeError, resolve_scope
 from .models import ViolationReport
 
 SCHOOLS = {
@@ -28,10 +29,13 @@ def college_code(value):
     return value or "Unknown"
 
 
-def violation_records(school=None, request=None):
+def violation_records(school=None, request=None, scope=None):
     # Do not merge the per-type Violation table or infer reports from scans.
-    reports = ViolationReport.objects.filter(confirmed_entry=True).select_related("student", "inspection", "email_notification").order_by("-report_time", "-pk")
-    totals = dict(ViolationReport.objects.filter(confirmed_entry=True).values("student_id").annotate(total=Count("pk")).values_list("student_id", "total"))
+    # Rows and offense totals both belong to one academic period (default: active).
+    scope = scope or Scope.current()
+    official = scope.apply(ViolationReport.objects.filter(confirmed_entry=True))
+    reports = official.select_related("student", "inspection", "email_notification").order_by("-report_time", "-pk")
+    totals = dict(official.values("student_id").annotate(total=Count("pk")).values_list("student_id", "total"))
     records = []
     for report in reports:
         student = report.student
@@ -63,14 +67,29 @@ def violation_records(school=None, request=None):
     return records
 
 
+def scope_or_error(request):
+    try:
+        return resolve_scope(request), None
+    except ScopeError as error:
+        return None, JsonResponse({"success": False, "message": str(error)}, status=400)
+
+
 @never_cache
 def records_data(request):
-    records = violation_records(request=request)
+    scope, error = scope_or_error(request)
+    if error:
+        return error
+    records = violation_records(request=request, scope=scope)
     schools = sorted(set(SCHOOLS) | {record["college"] for record in records})
-    return JsonResponse({"records": records, "total": len(records), "schools": schools})
+    return JsonResponse({"records": records, "total": len(records), "schools": schools,
+                         "academic_period": scope.payload()})
 
 
 @never_cache
 def school_records(request, school):
-    records = violation_records(school, request=request)
-    return JsonResponse({"school": college_code(school), "records": records, "total": len(records)})
+    scope, error = scope_or_error(request)
+    if error:
+        return error
+    records = violation_records(school, request=request, scope=scope)
+    return JsonResponse({"school": college_code(school), "records": records, "total": len(records),
+                         "academic_period": scope.payload()})

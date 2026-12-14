@@ -10,7 +10,7 @@ const SCHOOLS = [
   "School of Education", "School of Engineering and Architecture", "School of Hospitality and Tourism Management",
   "School of Nursing and Allied Medical Sciences", "College of Criminal Justice Education and Forensics",
 ];
-const OPTIONAL = [["course", "Course / Program", 150], ["year_level", "Year level", 40],
+const OPTIONAL = [["department", "Department", 150], ["course", "Course / Program", 150], ["year_level", "Year level", 40],
   ["student_status", "Student status", 50], ["date_registered", "Date registered"]];
 const FIELDS = [["student_number", "Student ID number"], ["full_name", "Full name"], ["email", "Email"], ["college", "School"], ["barcode", "Barcode number"], ...OPTIONAL];
 
@@ -22,6 +22,7 @@ export default function StudentFormModal({ student = null, schools = [], onClose
   const [values, setValues] = useState(() => Object.fromEntries(FIELDS.map(([name]) => [name, student?.[name] ?? ""])));
   const [portrait, setPortrait] = useState(null);
   const [photo, setPhoto] = useState(null);
+  const [backPhoto, setBackPhoto] = useState(null);
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -51,6 +52,7 @@ export default function StudentFormModal({ student = null, schools = [], onClose
     }
     if (portrait) form.append("profile_picture", portrait);
     if (photo) form.append("id_front", photo);
+    if (backPhoto) form.append("id_back", backPhoto);
     if (student && ![...form.keys()].length) { onClose(); return; }
     pending.current = true; setBusy(true); setError(null);
     try {
@@ -88,6 +90,10 @@ export default function StudentFormModal({ student = null, schools = [], onClose
         <input id={ids[name]} className={`form-control ${invalid(name)}`} value={values[name]}
           onChange={update(name)} maxLength={limit} type={name === "date_registered" ? "date" : "text"} />
       </div>)}
+      <div className="col-md-6"><label className="form-label" htmlFor="student-form-id-back">ID back (optional)</label>
+        <input id="student-form-id-back" type="file" accept="image/*" className={`form-control ${invalid("id_back")}`} onChange={event => setBackPhoto(event.target.files?.[0] || null)} />
+        <div className="form-text">{student?.id_back ? "Choose a file only to replace the current image." : "Back of the student ID card. Up to 5 MB."}</div>
+        {student?.id_back && !backPhoto && <img src={student.id_back} alt="Current ID back" className="mt-2 rounded border" style={{ maxHeight: 120, maxWidth: "100%" }} />}</div>
       <div className="col-md-6"><label className="form-label" htmlFor={ids.portrait}>Profile picture (optional)</label>
         <input id={ids.portrait} type="file" accept="image/*" className={`form-control ${invalid("profile_picture")}`}
           onChange={event => setPortrait(event.target.files?.[0] || null)} />

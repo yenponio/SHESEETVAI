@@ -53,14 +53,14 @@ def bridge_running(controller):
         return False
 
 
-def queue_attempt(student):
+def queue_attempt(student, barcode=""):
     with locked_controller() as controller:
         if not controller.enabled or not controller.ready or not bridge_running(controller):
             raise GateError("Gate is offline. Please ask the operator for assistance.",
                             "GATE_OFFLINE")
         if controller.active_cycle_id:
             raise GateError("Please wait until the current student's gate cycle is finished.")
-        attempt = AccessAttempt.objects.create(student=student, gate_opened=False)
+        attempt = AccessAttempt.objects.create(student=student, gate_opened=False, barcode_scanned=barcode)
         if attempt.pk > 2147483647:
             raise GateError("Gate attempt number is out of range.", "GATE_FAULT")
         cycle = GateCycle.objects.create(attempt=attempt)

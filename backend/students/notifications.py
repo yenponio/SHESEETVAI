@@ -10,6 +10,7 @@ from django.db import connection
 from django.utils import timezone
 
 from .models import ViolationEmail
+from .academic_periods import Scope
 from .offenses import offense_counts
 
 logger = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ def deliver_notification(notification_id):
         occurred = timezone.localtime(notice.report.report_time, timezone.get_default_timezone())
         evidence_text = ("Please see the attached image for the recorded evidence."
                          if attachment else "No evidence image was available for this notification.")
-        counts = offense_counts(student.pk)
+        counts = offense_counts(student.pk, Scope.for_period(notice.report.academic_period))
         body = (
             f"Dear {student.full_name or student.student_number},\n\n"
             "A dress-code violation was recorded during your campus entry.\n\n"

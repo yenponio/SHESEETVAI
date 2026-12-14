@@ -24,6 +24,7 @@ export default function ConfirmationPage() {
   const expired = selection && selection.inspection.id !== inspection?.id;
   const blocked = expired || (offline && selection?.decision !== "DENY");
   const student = roster.data?.find(item => item.student_number === inspection?.student.student_number);
+  const [remarks, setRemarks] = useState("");
   function choose(decision) { if (!processing && inspection) { setError(""); setSelection({ decision, inspection }); } }
   async function submit() {
     if (inFlight.current || !selection || blocked) return;
@@ -32,12 +33,12 @@ export default function ConfirmationPage() {
     setError("");
     const { decision, inspection: review } = selection;
     try {
-      const response = await fetch(`${API}ai-inspection/review/`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({inspection_id:review.id, decision}) });
+      const response = await fetch(`${API}ai-inspection/review/`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({inspection_id:review.id, decision, remarks, reviewer_email:localStorage.getItem("osaEmail") || ""}) });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || "Unable to submit this decision.");
       localStorage.setItem(OSA_DECISION_KEY, JSON.stringify({student_number:review.student.student_number, decision, inspection_id:review.id, attempt_id:review.attempt_id, timestamp:Date.now()}));
       setResult({ decision, inspectionId:review.id, attemptId:review.attempt_id, name:review.student.name, message:data.message });
-      setSelection(null);
+      setSelection(null); setRemarks("");
     } catch (issue) { setError(issue.message || "Cannot connect to the server. No opening has been confirmed."); }
     finally { inFlight.current = false; setProcessing(false); }
   }
@@ -62,6 +63,6 @@ export default function ConfirmationPage() {
         <p className="small text-muted mb-0 mt-3" id="gate-status" role="status">{currentGate.error || gateMessage(currentGate.cycle)}</p>
       </> : <EmptyState icon="person-bounding-box" title="No student awaiting review" message="All three decisions become available after the backend receives an inspection." />}
     </div></section></div></div>
-    {selection && <ConfirmDecisionModal selection={selection} busy={processing} blocked={blocked} error={expired ? "This inspection is no longer pending. Close this dialog and check the current scan." : blocked ? "Gate offline. Decision not saved. Check the USB gate bridge." : error} onClose={() => setSelection(null)} onSubmit={submit} />}
+    {selection && <ConfirmDecisionModal remarks={remarks} setRemarks={setRemarks} selection={selection} busy={processing} blocked={blocked} error={expired ? "This inspection is no longer pending. Close this dialog and check the current scan." : blocked ? "Gate offline. Decision not saved. Check the USB gate bridge." : error} onClose={() => setSelection(null)} onSubmit={submit} />}
   </>;
 }

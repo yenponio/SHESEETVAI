@@ -20,6 +20,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
+from .academic_periods import Scope, ScopeError, resolve_scope
 from .models import AccessAttempt, AIInspection, GateCycle, Student, ViolationReport
 
 MAJOR_THRESHOLD = 3
@@ -87,8 +88,11 @@ def compliance_of(status):
     return "Pending review"
 
 
-def overview(start, end):
-    official = ViolationReport.objects.filter(confirmed_entry=True)
+def overview(start, end, scope=None):
+    """Counts for one academic period (default: the active one). "all_time" totals
+    mean the whole period; with no period configured they cover every record."""
+    scope = scope or Scope.current()
+    official = scope.apply(ViolationReport.objects.filter(confirmed_entry=True))
     totals = official.values("student_id", "student__archived_at").annotate(total=Count("pk"))
     per_student = [row["total"] for row in totals]
     active_totals = [row["total"] for row in totals if row["student__archived_at"] is None]
@@ -96,15 +100,15 @@ def overview(start, end):
     types = violation_types(period_reports)
     type_total = sum(types.values())
 
-    attempts = in_range(AccessAttempt.objects.all(), "scan_time", start, end)
+    attempts = in_range(scope.apply(AccessAttempt.objects.all()), "scan_time", start, end)
     cycles = GateCycle.objects.filter(attempt__in=attempts)
 
-    inspections = in_range(AIInspection.objects.all(), "detected_at", start, end)
+    inspections = in_range(scope.apply(AIInspection.objects.all()), "detected_at", start, end)
     compliant = inspections.filter(confirmation_status__in=COMPLIANT).count()
     non_compliant = inspections.filter(confirmation_status__in=NON_COMPLIANT).count()
     reviewed = compliant + non_compliant
     roster = Student.objects.filter(archived_at__isnull=True)
-    latest_review = AIInspection.objects.filter(
+    latest_review = scope.apply(AIInspection.objects.all()).filter(
         student_id=OuterRef("pk"), confirmation_status__in=COMPLIANT + NON_COMPLIANT
     ).order_by("-detected_at", "-pk").values("confirmation_status")[:1]
     compliant_students = roster.annotate(last_review=Subquery(latest_review)).filter(
@@ -149,15 +153,17 @@ def overview(start, end):
 def dashboard_overview(request):
     try:
         key, label, start, end = resolve_period(request)
-    except PeriodError as error:
+        scope = resolve_scope(request)
+    except (PeriodError, ScopeError) as error:
         return JsonResponse({"success": False, "message": str(error)}, status=400)
     return JsonResponse({
         "success": True,
         "period": {"key": key, "label": label,
                    "start": start.isoformat() if start else None,
                    "end": end.isoformat() if end else None},
+        "academic_period": scope.payload(),
         "generated_at": timezone.localtime().isoformat(),
-        **overview(start, end),
+        **overview(start, end, scope),
     })
 
 
@@ -181,9 +187,10 @@ def report_download(request, kind):
         return JsonResponse({"success": False, "message": "Unknown report"}, status=404)
     try:
         key, label, start, end = resolve_period(request)
-    except PeriodError as error:
+        scope = resolve_scope(request)
+    except (PeriodError, ScopeError) as error:
         return JsonResponse({"success": False, "message": str(error)}, status=400)
-    filename, pdf = build_report(kind, start, end)
+    filename, pdf = build_report(kind, start, end, scope)
     response = HttpResponse(pdf, content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     return response

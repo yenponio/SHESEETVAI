@@ -13,6 +13,8 @@ import ConfirmationPage from "./pages/ConfirmationPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import SchoolRecords from "./pages/SchoolRecords";
 import LostIds from "./pages/LostIds";
+import AcademicPeriods from "./pages/AcademicPeriods";
+import Reports from "./pages/Reports";
 
 function App() {
   return (
@@ -21,6 +23,8 @@ function App() {
         <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
         <Route path="/email-notifications" element={<ProtectedRoute><EmailNotifications /></ProtectedRoute>} />
         <Route path="/lost-ids" element={<ProtectedRoute><LostIds /></ProtectedRoute>} />
+        <Route path="/academic-periods" element={<ProtectedRoute><AcademicPeriods /></ProtectedRoute>} />
+        <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
         <Route path="/students" element={<ProtectedRoute><Students /></ProtectedRoute>} />
         <Route path="/students/:studentNumber" element={<ProtectedRoute><StudentProfile /></ProtectedRoute>} />
 
