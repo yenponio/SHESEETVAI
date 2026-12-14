@@ -8,6 +8,7 @@ from .views import (
     BarcodeScanView,
     LatestScanView,
     receive_ai_result,
+    change_osa_password,
     confirm_entry,
     latest_pending_inspection,
     review_ai_inspection,
@@ -17,8 +18,10 @@ from .dashboard import dashboard_data
 from .records import records_data, school_records
 from .gate_views import gate_attempt_status
 from .ui_data import audit_data, notification_data, system_status
-from .lost_ids import lost_ids, lost_id_status, barcode_setting
+from .lost_ids import lost_ids, lost_id_status, barcode_setting, rainy_setting, auto_pass_setting
 from .dashboard_overview import dashboard_overview, report_download
+from .attention import attention, current_period
+from .services import services_status, start_email, start_gate
 from .academic_periods import (academic_periods, activate_academic_period, delete_academic_period, edit_academic_period,
                                unschedule_academic_period)
 
@@ -27,10 +30,18 @@ urlpatterns = [
     path("<int:pk>/archive/", ArchiveStudent.as_view(), name="student-archive"),
     path("<int:pk>/", StudentDetail.as_view(), name="student-detail"),
     path("dashboard/overview/", dashboard_overview, name="dashboard-overview"),
+    path("attention/", attention, name="attention"),
+    path("services/", services_status, name="services-status"),
+    path("services/gate/start/", start_gate, name="services-start-gate"),
+    path("services/email/start/", start_email, name="services-start-email"),
+    path("academic-periods/current/", current_period, name="academic-period-current"),
     path("reports/<str:kind>/", report_download, name="report-download"),
     path("lost-ids/", lost_ids, name="lost-ids"),
     path("lost-ids/<int:report_id>/status/", lost_id_status, name="lost-id-status"),
     path("settings/barcode/", barcode_setting, name="barcode-setting"),
+    path("settings/rainy/", rainy_setting, name="rainy-setting"),
+    path("settings/auto-pass/", auto_pass_setting, name="auto-pass-setting"),
+    path("osa/change-password/", change_osa_password, name="osa-change-password"),
     path("academic-periods/", academic_periods, name="academic-periods"),
     path("academic-periods/<int:period_id>/activate/", activate_academic_period, name="academic-period-activate"),
     path("academic-periods/<int:period_id>/unschedule/", unschedule_academic_period, name="academic-period-unschedule"),

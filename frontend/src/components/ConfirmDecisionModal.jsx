@@ -1,9 +1,9 @@
 import Modal from "./Modal";
 import { Icon } from "./UI";
 const descriptions = {
-  YES: ["Confirm violation and allow entry", "Confirm this violation and allow the student to enter?", "An official offense can be recorded only after sensor-confirmed entry and the backend daily check."],
-  NO: ["No violation", "Mark this AI result as no violation and allow entry?", "Normal entry may be logged. No offense or violation email will be created."],
-  DENY: ["Confirm violation and deny entry", "Confirm this violation and deny campus entry?", "The gate remains closed. No official offense is created and no offense email is sent."],
+  YES: ["Confirm violation and allow entry", "Confirm this violation and allow the student to enter?", "It becomes an official violation once the student walks through the gate."],
+  NO: ["No violation", "Mark this AI result as no violation and allow entry?", "The student enters normally. No violation is recorded."],
+  DENY: ["Confirm violation and deny entry", "Confirm this violation and deny campus entry?", "The gate stays closed. No violation is recorded."],
 };
 export default function ConfirmDecisionModal({ selection, busy, blocked, error, onClose, onSubmit, remarks = "", setRemarks = () => {} }) {
   const [title, question, detail] = descriptions[selection.decision];

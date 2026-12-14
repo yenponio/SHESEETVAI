@@ -253,3 +253,31 @@ def cycle_status(attempt_id):
         "confirmation_status": AIInspection.objects.filter(attempt_id=attempt_id)
             .values_list("confirmation_status", flat=True).first(),
     }
+
+
+def auto_open_on_pass(inspection):
+    """AI PASS: record "No violation" automatically and queue the opening, exactly
+    like OSA choosing No Violation. Returns True if the gate was queued to open.
+    Leaves the inspection for OSA when the setting is off, the gate is offline or
+    the attempt is no longer waiting (nothing is forced)."""
+    from .models import SystemSetting
+    if inspection.ai_result != "PASS" or not SystemSetting.current().auto_open_on_pass:
+        return False
+    attempt = inspection.attempt
+    cycle = GateCycle.objects.filter(attempt=attempt).first() if attempt else None
+    controller = GateController.objects.filter(pk=1).first()
+    if (not cycle or not controller or cycle.phase != "WAITING_OSA" or cycle.outcome != "PENDING"
+            or controller.active_cycle_id != cycle.pk or attempt.entered or attempt.gate_opened
+            or not controller.enabled or not controller.ready or not bridge_running(controller)):
+        return False
+    inspection.confirmation_status = "REJECTED"   # final decision: no violation
+    inspection.reviewed_at = timezone.now()
+    inspection.remarks = "Automatic: AI passed the student."
+    inspection.save(update_fields=["confirmation_status", "reviewed_at", "remarks"])
+    attempt.has_violation = False
+    attempt.violation_type = ""
+    attempt.save(update_fields=["has_violation", "violation_type"])
+    cycle.phase = "QUEUED"
+    cycle.message = "AI passed the student; opening automatically."
+    cycle.save(update_fields=["phase", "message"])
+    return True

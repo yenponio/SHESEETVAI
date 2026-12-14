@@ -104,7 +104,7 @@ export default function ReportsPanel({ refreshKey = 0, heading = true }) {
 
   return <section className="card"><div className="card-body">
     <div className="mb-3">{heading && <h2 className="mb-1">Reports</h2>}
-      <p className="small text-muted mb-0">Preview the figures for a date range, then download an official report as an A4 portrait PDF. Each PDF lists the same figures shown here.</p></div>
+      </div>
     <div className="reports-toolbar">
       <div className="reports-scope"><span className="form-label mb-0">Academic period</span>
         <strong>{period?.label || (data ? "All records (no academic period configured)" : "Loading...")}</strong>
@@ -126,9 +126,8 @@ export default function ReportsPanel({ refreshKey = 0, heading = true }) {
       <div className="d-flex align-items-center gap-2 mb-2"><span className="stat-icon report-icon"><Icon name={report.icon} /></span><h3 id={`report-${report.kind}`} className="mb-0">{report.name}</h3></div>
       <p className="report-description">{report.description}</p>
       <dl className="metric-details mb-0">{(data ? report.preview(data) : [["Loading", "..."]]).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      <div className="report-contents"><span className="fw-semibold">Contents</span><ul>{report.contents.map(item => <li key={item}>{item}</li>)}</ul></div>
+      <div className="mb-3" />
       <button type="button" className="btn btn-outline-primary btn-sm w-100 mt-auto" disabled={!valid || Boolean(downloading)} onClick={() => download(report)}>{downloading === report.kind ? <><span className="spinner-border spinner-border-sm" />Preparing...</> : <><Icon name="file-earmark-pdf" />Download PDF</>}</button>
-      <div className="report-format">PDF | A4 portrait</div>
     </article></div>)}</div>
   </div></section>;
 }

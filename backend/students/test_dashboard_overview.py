@@ -124,15 +124,17 @@ class ReportPdfTests(DashboardOverviewTests):
         self.assertIn(b"Violation Summary Report", body)
         self.assertIn(b"Knees exposed", body)
         self.assertIn(b"=Red Student", body)
-        self.assertIn(b"Minor \\(student", body)  # classification of a student at the major threshold
+        self.assertIn(b"Official violation records", body)
+        self.assertIn(b"Date issued:", body)
+        self.assertNotIn(b"Date generated", body)
         self.assertIn(b"MediaBox [ 0 0 595.2756 841.8898 ]", body)  # A4 portrait
 
     def test_student_report_lists_only_students_with_violations_and_flags_threshold(self):
         _, body = self.pdf("students")
         self.assertIn(b"Student Violations Report", body)
         self.assertIn(b"=Red Student", body)
-        self.assertIn(b"(Major threshold) Tj T* (reached)", body)  # wrapped status cell
-        self.assertIn(b"(Minor violations)", body)
+        self.assertIn(b"Major \\(3", body)  # status of a student with 3+ minor violations
+        self.assertIn(b"Minor \\(below", body)
         self.assertIn(b"Su\\361ga Yellow", body)  # "ñ" as a PDF octal escape
         self.assertNotIn(b"Green Student", body)
 

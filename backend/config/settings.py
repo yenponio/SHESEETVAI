@@ -71,10 +71,13 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 
 # Database
+# SHESEETVAI_DB_FILE lets the backend run on a separate demo database
+# (for example demo.sqlite3 filled by "manage.py seed_demo_data").
+# Default: the real database, db.sqlite3.
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': BASE_DIR / os.getenv('SHESEETVAI_DB_FILE', 'db.sqlite3'),
     }
 }
 

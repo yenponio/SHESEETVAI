@@ -9,6 +9,10 @@ import { Link } from "react-router-dom";
 import { StatusBadge, Icon, EmptyState, Detail } from "../components/UI";
 import useGateCycle, { gateCycleFinished, gateMessage } from "../hooks/useGateCycle";
 import AiInspectionDetails from "../components/AiInspectionDetails";
+import useLiveData from "../hooks/useLiveData";
+
+// Rainy Day Mode excuses footwear; the AI reports it as "Slippers detected".
+const FOOTWEAR = /slipper|flip[\s-]?flop|sandal|footwear|open[\s-]?toe/i;
 import { announceStandOnArea } from "../speech";
 
 
@@ -25,6 +29,9 @@ export default function StudentPage() {
   const gateResettingRef = useRef(false);
   const scanInFlightRef = useRef(false);
   const gate = useGateCycle(hardwareGate ? activeAttemptId : null);
+  const rainy = Boolean(useLiveData("http://127.0.0.1:8000/api/students/settings/rainy/", 0, 30000).data?.rainy_mode);
+  const rainyRef = useRef(rainy);
+  useEffect(() => { rainyRef.current = rainy; }, [rainy]);
 
 
   const [currentTime, setCurrentTime] =
@@ -511,7 +518,7 @@ export default function StudentPage() {
 
 
           setViolations(
-            data.violations || []
+            (data.violations || []).filter(item => !(rainyRef.current && FOOTWEAR.test(String(item))))
           );
 
 
@@ -525,7 +532,7 @@ export default function StudentPage() {
         // ===============================================
 
         if (data.status === "PASS") {
-          setScanStatus("AWAITING OSA CONFIRMATION");
+          setScanStatus("PASS");
           setViolations([]);
         }
 
@@ -1162,7 +1169,7 @@ setTimeout(
   // =====================================================
 
   return <div className="kiosk-shell container-fluid">
-    <header className="kiosk-header"><div className="d-flex align-items-center gap-3"><span className="brand-mark"><Icon name="shield-check" /></span><div><h1>SHESEETVAI</h1><p className="small text-muted mb-0">Student dress-code scanner</p></div></div><div className="d-flex flex-wrap align-items-center gap-3"><span className="small text-muted">{formattedDate} | {formattedTime}</span><Link className="btn btn-outline-primary" to="/osa">OSA workspace</Link></div></header>
+    <header className="kiosk-header"><div className="d-flex align-items-center gap-3"><span className="brand-mark"><Icon name="shield-check" /></span><div><h1>SHESEETVAI</h1><p className="small text-muted mb-0">Student dress-code scanner</p></div></div><div className="d-flex flex-wrap align-items-center gap-3"><span className="small text-muted">{formattedDate} | {formattedTime}</span>{rainy && <span className="status-badge"><Icon name="cloud-rain" />Rainy Day Mode: slippers allowed today</span>}<Link className="btn btn-outline-primary" to="/osa">OSA workspace</Link></div></header>
     <main className="row g-4"><section className="col-lg-8"><div className="card"><div className="card-body"><div className="d-flex justify-content-between align-items-center gap-2 mb-3"><h2 className="mb-0">Live camera</h2><StatusBadge icon="camera-video">{cameraActive ? "Inspecting" : "Camera idle"}</StatusBadge></div>
       <div className="media-frame" id="camera-preview">{cameraActive ? <img key={cameraSession} src={`http://127.0.0.1:5000/video_feed?session=${cameraSession}`} alt="Live dress-code inspection camera" /> : <EmptyState icon="upc-scan" title={getCameraTitle()} message={getCameraMessage()} />}</div>
       <div className="media-caption"><span><Icon name="upc-scan" />Scan a registered ID to begin</span><span>Wait for the OSA decision before entering</span></div></div></div></section>

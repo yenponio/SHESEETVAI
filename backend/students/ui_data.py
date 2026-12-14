@@ -11,6 +11,7 @@ from .models import (AccessAttempt, AIInspection, EntryLog, GateController, Gate
                      LostIDReport, SystemSetting, ViolationEmail)
 from .academic_periods import Scope, ScopeError, resolve_scope
 from .offenses import offense_counts
+from .dress_rules import rainy_mode_active
 
 
 def page_data(queryset, request, serialize):
@@ -96,6 +97,7 @@ def system_status(request):
         "smtp_configured": bool(settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD and settings.DEFAULT_FROM_EMAIL),
         "timezone": settings.TIME_ZONE,
         "barcode_enabled": SystemSetting.current().barcode_enabled,
+        "rainy_mode": rainy_mode_active(),
         "lost_ids_open": LostIDReport.objects.filter(status="LOST").count(),
         "recent_detections": [{"id": item.pk, "student_number": item.student.student_number,
             "name": item.student.full_name, "ai_result": item.ai_result,

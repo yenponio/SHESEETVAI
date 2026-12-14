@@ -297,12 +297,12 @@ class PeriodValidationError(ValueError):
 def normalize_year(text):
     match = YEAR_PATTERN.match(str(text or "").strip())
     if not match:
-        raise ValueError("Academic year must look like 2026-2027.")
+        raise ValueError("School year must look like 2026-2027.")
     first, second = int(match.group(1)), int(match.group(2))
     if second != first + 1:
         raise ValueError("The second year must follow the first, for example 2026-2027.")
     if not 2000 <= first <= 2100:
-        raise ValueError("Academic year is out of range.")
+        raise ValueError("School year is out of range.")
     return f"{first}-{second}"
 
 
@@ -341,7 +341,7 @@ def validate_period(data, instance=None):
         raise PeriodValidationError("end_date", "An academic period cannot be longer than one year.")
     others = AcademicPeriod.objects.exclude(pk=instance.pk) if instance else AcademicPeriod.objects.all()
     if others.filter(academic_year=year, semester=semester).exists():
-        raise PeriodValidationError("semester", f"{SEMESTERS[semester]} of A.Y. {year} already exists.")
+        raise PeriodValidationError("semester", f"{SEMESTERS[semester]} of S.Y. {year} already exists.")
     clash = others.filter(start_date__lte=end, end_date__gte=start).first()
     if clash:
         raise PeriodValidationError(

@@ -42,9 +42,8 @@ export default function BarcodeSettingCard() {
         <label className="form-check-label fw-semibold" htmlFor={switchId}>Allow Student ID Barcode {busy && <span className="spinner-border spinner-border-sm ms-1" aria-label="Saving" />}</label>
       </div>
       <p id={helpId} className="small mt-2 mb-0">{enabled
-        ? "ON: student ID barcodes are shown in student records and the kiosk accepts barcode scans."
-        : "OFF: barcode numbers are hidden in student records and the kiosk rejects barcode scans. No gate cycle starts from a rejected scan."}</p>
-      <p className="small text-muted mt-2 mb-0">Saved in the database; it stays the same after a refresh or restart. Student records, profiles, dress-code detection and the gate itself are not otherwise affected.</p>
+        ? "ON: students can scan their ID at the kiosk."
+        : "OFF: ID scans are refused and barcodes are hidden."}</p>
       <ErrorState error={!confirming ? error : ""} />
       {setting.error && <p className="small text-muted mt-2 mb-0">{setting.error}</p>}
     </>}

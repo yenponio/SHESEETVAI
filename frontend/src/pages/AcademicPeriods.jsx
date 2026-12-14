@@ -56,9 +56,9 @@ function PeriodForm({ onCreated }) {
 
   return <section className="card h-100"><div className="card-body">
     <h2><Icon name="calendar-plus" /> Set up a new academic period</h2>
-    <p className="small text-muted">A new period starts as <strong>Upcoming</strong>. It does not change the current semester until you set it as active.</p>
+    <p className="small text-muted">New semesters start as <strong>Upcoming</strong> until you activate them.</p>
     <form onSubmit={submit} noValidate><div className="row g-3">
-      <div className="col-sm-6"><label className="form-label" htmlFor={ids.year}>Academic year *</label>
+      <div className="col-sm-6"><label className="form-label" htmlFor={ids.year}>School year *</label>
         <input id={ids.year} className={`form-control ${invalid("academic_year")}`} value={values.academic_year} onChange={update("academic_year")} placeholder="2026-2027" maxLength={9} required /></div>
       <div className="col-sm-6"><label className="form-label" htmlFor={ids.semester}>Semester *</label>
         <select id={ids.semester} className={`form-select ${invalid("semester")}`} value={values.semester} onChange={update("semester")}>
@@ -152,7 +152,7 @@ function PeriodDetailsModal({ period, today, viewing, onClose, onOpenRecords, on
   </>}>
     <div className="d-flex flex-wrap gap-1 mb-3"><StatusBadge icon={status.icon} strong={status.strong}>{status.label}</StatusBadge>{period.scheduled && <StatusBadge icon="calendar-check">Starts automatically</StatusBadge>}</div>
     <dl className="detail-list">
-      <Detail label="Academic year">{period.academic_year.replace("-", "–")}</Detail>
+      <Detail label="School year">{period.academic_year.replace("-", "–")}</Detail>
       <Detail label="Semester">{period.semester_label}</Detail>
       <Detail label="Start date">{longDate(period.start_date)}</Detail>
       <Detail label="End date">{longDate(period.end_date)}</Detail>
@@ -201,7 +201,7 @@ function EditPeriodModal({ period, onClose, onSaved }) {
     <p className="fw-semibold mb-1">{period.label}</p>
     {locked("academic_year") && <p className="small text-muted">{period.is_active ? "This is the active semester, so only its end date can change." : "This period has records linked to it, so only its end date can change."} Records are never moved by an edit.</p>}
     <div className="row g-3">
-      <div className="col-sm-6"><label className="form-label" htmlFor={ids.year}>Academic year</label>
+      <div className="col-sm-6"><label className="form-label" htmlFor={ids.year}>School year</label>
         <input id={ids.year} className={`form-control ${invalid("academic_year")}`} value={values.academic_year} onChange={update("academic_year")} maxLength={9} disabled={locked("academic_year")} /></div>
       <div className="col-sm-6"><label className="form-label" htmlFor={ids.semester}>Semester</label>
         <select id={ids.semester} className={`form-select ${invalid("semester")}`} value={values.semester} onChange={update("semester")} disabled={locked("semester")}>
@@ -221,7 +221,7 @@ function DeletePeriodModal({ period, onClose, onDeleted }) {
   const [email, setEmail] = useState(signedInEmail);
   const [password, setPassword] = useState("");
   const { busy, error, run } = useAction();
-  const label = `${period.semester_label}, Academic Year ${period.academic_year.replace("-", "–")}`;
+  const label = `${period.semester_label}, School Year ${period.academic_year.replace("-", "–")}`;
   function confirm(event) {
     event?.preventDefault();
     run(async () => {
@@ -234,7 +234,7 @@ function DeletePeriodModal({ period, onClose, onDeleted }) {
     <button className="btn btn-outline-danger period-delete-confirm" disabled={busy || !password} onClick={confirm}>{busy ? <><span className="spinner-border spinner-border-sm" />Deleting...</> : <><Icon name="trash" />Delete Academic Period</>}</button>
   </>}><form onSubmit={confirm} noValidate>
     <p>Are you sure you want to delete <strong>{label}</strong>?</p>
-    <p className="small text-muted">This action will remove the academic period configuration. This operation is only permitted because no historical records are associated with this period. Students and all other records are not affected.</p>
+    <p className="small text-muted">This semester has no records, so it can be deleted. Nothing else is affected.</p>
     <AdminFields email={email} setEmail={setEmail} password={password} setPassword={setPassword} invalid={error?.field === "password"} />
     <ErrorState error={error?.message} />
   </form></Modal>;
@@ -272,7 +272,7 @@ export default function AcademicPeriods() {
   }
 
   return <>
-    <PageHeading title="Academic Period Management" description="Organize records by academic year and semester. Starting a new semester archives the previous one; no records are deleted." />
+    <PageHeading title="Academic Period Management" description="Set up semesters. Past semesters are archived, never deleted." />
     <ErrorState error={error} />
     {notice && <div className="alert sh-alert" role="status"><Icon name="check2-circle" /> {notice}</div>}
     <ErrorState error={actionError} />
@@ -283,7 +283,7 @@ export default function AcademicPeriods() {
             {active && <StatusBadge icon="check2-circle" strong>Active</StatusBadge>}</div>
           {active ? <>
             <p className="h4 mt-3 mb-1">{active.semester_label}</p>
-            <p className="text-muted mb-3">Academic Year {active.academic_year.replace("-", "–")}</p>
+            <p className="text-muted mb-3">School Year {active.academic_year.replace("-", "–")}</p>
             <dl className="detail-list">
               <Detail label="Start date">{longDate(active.start_date)}</Detail>
               <Detail label="End date">{longDate(active.end_date)}</Detail>
@@ -306,11 +306,11 @@ export default function AcademicPeriods() {
       <section className="card"><div className="card-body">
         <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
           <div><h2 className="mb-1"><Icon name="archive" /> Academic periods and history</h2>
-            <p className="small text-muted mb-0"><strong>View</strong> shows a period's details, its records and semester actions. Archived records open read-only, with a banner while you view them.</p></div>
+            </div>
           {viewing && <button className="btn btn-outline-primary btn-sm" onClick={() => setViewingPeriod(null)}><Icon name="arrow-counterclockwise" />Return to current semester</button>}
         </div>
         {!periods.length && !hasEarlier ? <EmptyState icon="calendar3" title="No academic periods yet" message="Add the current semester above to begin." /> :
-          <div className="table-responsive"><table className="table"><thead><tr><th>Academic year</th><th>Semester</th><th>Dates</th><th>Status</th><th>Records</th><th>Actions</th></tr></thead><tbody>
+          <div className="table-responsive"><table className="table"><thead><tr><th>School year</th><th>Semester</th><th>Dates</th><th>Status</th><th>Records</th><th>Actions</th></tr></thead><tbody>
             {periods.map(period => { const status = STATUS[period.status]; const isViewing = viewing?.id === period.id || (period.is_active && !viewing); return <tr key={period.id}>
               <td className="text-nowrap"><strong>{period.academic_year.replace("-", "–")}</strong></td>
               <td>{period.semester_label}</td>

@@ -26,7 +26,8 @@ from .models import (
 
 from .serializers import StudentSerializer, StudentWriteSerializer
 from .osa_auth import verify_osa_account
-from .gate import (GateError, queue_attempt, save_violation, lock_database,
+from .dress_rules import rainy_mode_active, split_excused
+from .gate import (GateError, auto_open_on_pass, queue_attempt, save_violation, lock_database,
                    cancelled_attempt, CANCELLED_OUTCOMES, bridge_running)
 
 
@@ -114,6 +115,28 @@ class ArchiveStudent(APIView):
         logger.warning("Student removed from roster: %s (id %s) by %s", student.student_number, pk,
                        str(request.data.get("email") or "").strip())
         return Response({"success": True})
+
+
+@api_view(["POST"])
+def change_osa_password(request):
+    """Change the signed-in OSA account password. The current password is verified
+    first; the new one is stored only as a hash. Passwords are never logged."""
+    from .osa_auth import hash_password
+    account = verify_osa_account(request.data.get("email"), request.data.get("current_password"))
+    if not account:
+        return Response({"success": False, "field": "current_password",
+                         "message": "The current password is incorrect. Nothing was changed."}, status=403)
+    new = str(request.data.get("new_password") or "")
+    if len(new) < 8:
+        return Response({"success": False, "field": "new_password",
+                         "message": "Use at least 8 characters for the new password."}, status=400)
+    if new == str(request.data.get("current_password") or ""):
+        return Response({"success": False, "field": "new_password",
+                         "message": "The new password must be different from the current one."}, status=400)
+    account.password = hash_password(new)
+    account.save(update_fields=["password"])
+    logger.warning("OSA password changed for %s", account.email)
+    return Response({"success": True, "message": "Password changed. Use the new password from now on."})
 
 
 class LoginView(APIView):
@@ -348,24 +371,33 @@ def receive_ai_result(request):
 
     if result_status in ("VIOLATION", "PASS"):
 
+        # Rainy Day Mode: footwear is excused, never counted as a violation.
+        counted, excused = split_excused(violations if result_status == "VIOLATION" else [], rainy_mode_active())
+        if result_status == "VIOLATION" and excused and not counted:
+            result_status = "PASS"
+
         # AI result is only suspected.
         # OSA must confirm before it becomes a real violation.
         inspection = AIInspection.objects.create(
             student=student,
             attempt=attempt,
             ai_result=result_status,
-            violations=violations if result_status == "VIOLATION" else [],
+            violations=counted if result_status == "VIOLATION" else [],
+            excused_violations=excused,
             screenshot=screenshot,
             confirmation_status="PENDING"
         )
+        # AI PASS opens the gate automatically (System Settings switch, on by default).
+        opened = auto_open_on_pass(inspection)
 
         return Response(
             {
                 "success": True,
                 "message": (
-                    "AI result sent to OSA "
-                    "for confirmation"
+                    "AI passed the student; gate opening automatically" if opened
+                    else "AI result sent to OSA for confirmation"
                 ),
+                "auto_opened": opened,
                 "inspection_id": inspection.id,
                 "confirmation_status": (
                     inspection.confirmation_status
@@ -432,6 +464,7 @@ def latest_pending_inspection(request):
             },
             "ai_result": inspection.ai_result,
             "violations": inspection.violations,
+            "excused_violations": inspection.excused_violations,
             "screenshot": screenshot_url,
             "confirmation_status": (
                 inspection.confirmation_status

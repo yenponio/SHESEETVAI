@@ -3,7 +3,7 @@
 One shared layout for all four reports:
 - first page: centered letterhead (optional institution name from the
   REPORT_INSTITUTION setting), report title and a details block with the
-  academic period, coverage dates, date generated and a reference number;
+  academic period, coverage dates, date issued and a reference number;
 - body: numbered sections (I., II., ...); statistical summaries come before
   detailed records; every table has "Table N." and every chart "Figure N."
   with a descriptive title; notes follow where needed;
@@ -60,14 +60,14 @@ MARGIN = 18 * mm
 CONTENT_WIDTH = PAGE[0] - 2 * MARGIN
 
 OSA_DECISIONS = {
-    "CONFIRMED_ALLOW": "Violation confirmed - entry allowed",
-    "CONFIRMED_DENY": "Violation confirmed - entry denied",
-    "CONFIRMED": "Violation confirmed (historical)",
+    "CONFIRMED_ALLOW": "Violation - entry allowed",
+    "CONFIRMED_DENY": "Violation - entry denied",
+    "CONFIRMED": "Violation confirmed",
     "REJECTED": "No violation",
     "PENDING": "Pending review",
 }
 OUTCOMES = {
-    "ENTERED": "Entered (sensor-confirmed)",
+    "ENTERED": "Entered",
     "DENIED": "Denied by OSA",
     "WALKED_AWAY": "Walked away",
     "CANCELLED": "Cancelled",
@@ -126,9 +126,9 @@ class ReportDocument:
         self.span = "all time" if scope.mode == "all" else "this academic period"
         self.period_label = scope.label or "All records (no academic period configured)"
         self.coverage = f"{_long_date(start)} to {_long_date(end)}" if start else "All recorded dates"
-        generated = timezone.localtime()
-        self.generated_text = f"{_long_date(generated)}, {generated.strftime('%I:%M %p')} (Manila)"
-        self.reference = f"SHV-{code}-{generated.strftime('%Y%m%d-%H%M%S')}"
+        issued = timezone.localtime()
+        self.issued_text = f"{_long_date(issued)}, {issued.strftime('%I:%M %p')}"
+        self.reference = f"SHV-{code}-{issued.strftime('%Y%m%d-%H%M%S')}"
         self.tables = 0
         self.figures = 0
         self.sections = 0
@@ -179,7 +179,7 @@ class ReportDocument:
         ]
         details = Table([
             [Paragraph("Academic period:", self.s["label"]), Paragraph(escape(self.period_label), self.s["value"]),
-             Paragraph("Date generated:", self.s["label"]), Paragraph(escape(self.generated_text), self.s["value"])],
+             Paragraph("Date issued:", self.s["label"]), Paragraph(escape(self.issued_text), self.s["value"])],
             [Paragraph("Coverage:", self.s["label"]), Paragraph(escape(self.coverage), self.s["value"]),
              Paragraph("Reference No.:", self.s["label"]), Paragraph(escape(self.reference), self.s["value"])],
         ], colWidths=[33 * mm, CONTENT_WIDTH / 2 - 33 * mm, 31 * mm, CONTENT_WIDTH / 2 - 31 * mm], hAlign="LEFT")
@@ -279,7 +279,7 @@ class ReportDocument:
         if not any(value for _, value in items):
             return
         rows = len(items)
-        width, label_space = CONTENT_WIDTH, 60 * mm
+        width, label_space = CONTENT_WIDTH, 82 * mm
         height = rows * 8 * mm + 16 * mm
         drawing = Drawing(width, height)
         chart = HorizontalBarChart()
@@ -293,7 +293,10 @@ class ReportDocument:
         chart.categoryAxis.labels.dx = -3
         chart.categoryAxis.strokeColor = RULE
         highest = max(value for _, value in items)
-        step = max(1, math.ceil(highest / 5))
+        # Round axis steps: 1, 2, 5, 10, 20, 50, 100 ...
+        raw = max(1, highest / 5)
+        magnitude = 10 ** math.floor(math.log10(raw))
+        step = int(next(factor * magnitude for factor in (1, 2, 5, 10) if factor * magnitude >= raw))
         chart.valueAxis.valueMin = 0
         chart.valueAxis.valueStep = step
         chart.valueAxis.valueMax = step * (math.ceil(highest / step) + 1)
@@ -320,7 +323,7 @@ class ReportDocument:
         self.gap()
 
     @staticmethod
-    def _short(label, limit=42):
+    def _short(label, limit=58):
         label = str(label)
         return label if len(label) <= limit else label[:limit - 1].rstrip() + "..."
 
@@ -417,16 +420,15 @@ def _ranked(counter):
 
 def _offense_band(total):
     if total < MAJOR_THRESHOLD:
-        return "Below the major threshold (1-2 minor violations)"
+        return "Minor (1-2)"
     equivalents = total // MAJOR_THRESHOLD
     if equivalents >= 3:
-        return "3 or more major equivalents (9 or more minor violations)"
+        return "3 or more major (9+ minor)"
     low, high = equivalents * MAJOR_THRESHOLD, equivalents * MAJOR_THRESHOLD + MAJOR_THRESHOLD - 1
-    return f"{_plural(equivalents, 'major equivalent')} ({low}-{high} minor violations)"
+    return f"{_plural(equivalents, 'major')} ({low}-{high} minor)"
 
 
-BANDS = ["Below the major threshold (1-2 minor violations)", "1 major equivalent (3-5 minor violations)",
-         "2 major equivalents (6-8 minor violations)", "3 or more major equivalents (9 or more minor violations)"]
+BANDS = ["Minor (1-2)", "1 major (3-5 minor)", "2 majors (6-8 minor)", "3 or more major (9+ minor)"]
 
 
 # =========================================================
@@ -444,14 +446,12 @@ def build_violation_summary_pdf(start, end, scope):
 
     doc.section("Summary of Statistics")
     doc.stats("Summary of official violations", [
-        (len(reports), "Total official violations"),
-        (len(reports), "Minor violations"),
-        (majors, "Major offense equivalents*"),
+        (len(reports), "Official violations"),
         (len(involved), "Students involved"),
-        (at_threshold, "Students at the major threshold (3+)"),
-        (top[0][0] if top else "None", "Most common violation type"),
-    ], "Every official violation is a minor violation. *Major offense equivalents use each involved student's "
-       "accumulated total for " + doc.span + ": 3 minor violations = 1 major offense equivalent.")
+        (majors, "Major offenses"),
+        (at_threshold, "Students with a major offense"),
+        (top[0][0] if top else "None", "Most common violation"),
+    ])
 
     doc.section("Violation Categories")
     type_total = sum(types.values())
@@ -461,20 +461,17 @@ def build_violation_summary_pdf(start, end, scope):
                for index, (name, count) in enumerate(top, 1)],
               [8, 120, 30, 30], numeric=(0, 2, 3), width=190 * mm,
               total=[doc.p(""), doc.p("Total", "bold"), doc.p(type_total, "num_bold"), doc.p("100.0%" if type_total else "0.0%", "num_bold")],
-              empty="No violation categories were recorded within the selected date range.",
-              note="One official violation can list several clothing types, so occurrences can exceed the number of violations.")
-    doc.bar_figure("Most common violation types", top[:10],
-                   note="Shows up to the ten most frequent types in the selected date range." if len(top) > 10 else None)
+              empty="No violation categories were recorded within the selected date range.")
+    doc.bar_figure("Most common violation types", top[:10])
 
     doc.section("Minor and Major Offense Statistics")
     bands = Counter(_offense_band(totals.get(sid, 0)) for sid in involved)
     if involved:
-        doc.table("Students by accumulated offense level",
+        doc.table("Students by offense level",
                   ["Offense level", "Students", "Share"],
                   [[doc.p(band), doc.p(bands[band], "num"), doc.p(_share(bands[band], len(involved)), "num")] for band in BANDS],
                   [140, 30, 30], numeric=(1, 2), width=190 * mm,
-                  total=[doc.p("Total students involved", "bold"), doc.p(len(involved), "num_bold"), doc.p("100.0%", "num_bold")],
-                  note=f"Levels use each involved student's accumulated minor violations for {doc.span}.")
+                  total=[doc.p("Total students", "bold"), doc.p(len(involved), "num_bold"), doc.p("100.0%", "num_bold")])
     else:
         doc.message("No students had official violations within the selected date range.")
 
@@ -486,14 +483,12 @@ def build_violation_summary_pdf(start, end, scope):
         rows.append([doc.p(index, "num"), doc.when(report.report_time),
                      doc.p(student.student_number), doc.p(student.full_name), doc.p(student.college),
                      doc.p(report.violation_type or "Unspecified"),
-                     doc.p("Minor" + (" (student at major threshold)" if at_major else ""), "bold" if at_major else "cell"),
-                     doc.p(total, "num"), doc.p(total // MAJOR_THRESHOLD, "num")])
-    doc.table("Official violation records in the selected date range",
+                     doc.p(total, "num_bold" if at_major else "num"), doc.p(total // MAJOR_THRESHOLD, "num_bold" if at_major else "num")])
+    doc.table("Official violation records",
               ["No.", "Date and time", "Student ID", "Student name", "College / School", "Violation",
-               "Classification", "Minor total", "Major eq."], rows,
-              [8, 19, 19, 30, 27, 30, 25, 13, 12], numeric=(0, 7, 8),
-              empty="No official violation records were found within the selected date range.",
-              note=f"Minor total and major equivalents are each student's accumulated totals for {doc.span}." if rows else None)
+               "Minor", "Major"], rows,
+              [8, 20, 19, 34, 31, 36, 13, 13], numeric=(0, 6, 7),
+              empty="No official violation records were found within the selected date range.")
 
     doc.section("Summary of Findings")
     if reports:
@@ -504,9 +499,8 @@ def build_violation_summary_pdf(start, end, scope):
             name, count = top[0]
             lines.append(f"The most common violation type was {name}, with {_plural(count, 'occurrence')} "
                          f"({_share(count, type_total)} of all recorded violation types).")
-        lines.append(f"{_plural(at_threshold, 'student')} {'has' if at_threshold == 1 else 'have'} reached the major "
-                     f"threshold (3 or more minor violations for {doc.span}), "
-                     f"for a total of {_plural(majors, 'major offense equivalent')}.")
+        lines.append(f"{_plural(at_threshold, 'student')} {'has' if at_threshold == 1 else 'have'} a major offense "
+                     f"(3 or more minor violations), for a total of {_plural(majors, 'major offense')}.")
     else:
         lines = ["No official violations were recorded within the selected date range."]
     doc.findings(lines)
@@ -520,7 +514,6 @@ def build_violation_summary_pdf(start, end, scope):
 def build_student_violations_pdf(start, end, scope):
     doc = ReportDocument("Student Violations Report", "SV", start, end, scope)
     reports, totals = _official_reports(start, end, scope), _all_time_totals(scope)
-    summary = overview(start, end, scope)["students"]
     by_student = defaultdict(list)
     for report in reports:
         by_student[report.student_id].append(report)
@@ -529,13 +522,11 @@ def build_student_violations_pdf(start, end, scope):
 
     doc.section("Summary of Statistics")
     doc.stats("Summary of student violations", [
-        (len(students), "Students with violations in the date range"),
-        (at_threshold, "Of these, at the major threshold (3+)"),
-        (len(reports), "Official violations in the date range"),
-        (summary["with_violations"], f"Students with violations ({doc.span})"),
-        (summary["at_major_threshold"], f"At the major threshold ({doc.span})"),
-    ], f"Status uses each student's accumulated minor violations for {doc.span}: 0 = good standing, 1-2 = minor, "
-       "3 or more = major threshold (3 minor violations = 1 major offense equivalent). Statuses in bold have reached the threshold.")
+        (len(students), "Students with violations"),
+        (at_threshold, "Of these, with a major offense"),
+        (len(reports), "Official violations"),
+        (max((len(items) for items in students), default=0), "Most violations by one student"),
+    ])
 
     doc.section("Violations by College or School")
     colleges = defaultdict(lambda: [set(), 0])
@@ -544,8 +535,8 @@ def build_student_violations_pdf(start, end, scope):
         entry[0].add(report.student_id)
         entry[1] += 1
     ranked = sorted(colleges.items(), key=lambda item: (-item[1][1], item[0]))
-    doc.table("Students and official violations by college or school",
-              ["College / School", "Students", "Violations", "Share of violations"],
+    doc.table("Violations by college or school",
+              ["College / School", "Students", "Violations", "Share"],
               [[doc.p(name), doc.p(len(ids), "num"), doc.p(count, "num"), doc.p(_share(count, len(reports)), "num")]
                for name, (ids, count) in ranked],
               [120, 25, 25, 30], numeric=(1, 2, 3), width=200 * mm,
@@ -559,7 +550,7 @@ def build_student_violations_pdf(start, end, scope):
     for index, items in enumerate(students, 1):
         student = items[0].student
         total = totals.get(student.pk, 0)
-        status = "Major threshold reached" if total >= MAJOR_THRESHOLD else "Minor violations" if total else "Good standing"
+        status = "Major (3 or more)" if total >= MAJOR_THRESHOLD else "Minor (below 3)" if total else "None"
         details = "; ".join(f"{name} ({count})" for name, count in _ranked(_types(items)))
         dates = sorted(_day(item.report_time) for item in items)
         when = dates[0] if dates[0] == dates[-1] else f"{dates[0]} to {dates[-1]}"
@@ -567,14 +558,11 @@ def build_student_violations_pdf(start, end, scope):
                      doc.p(len(items), "num"), doc.p(total, "num"), doc.p(total // MAJOR_THRESHOLD, "num"),
                      doc.p(status, "bold" if total >= MAJOR_THRESHOLD else "cell"),
                      Paragraph(f"{escape(details or 'Unspecified')}<br/>{escape(when)}", doc.s["cell"])])
-    doc.table("Students with official violations in the selected date range",
-              ["No.", "Student ID", "Student name", "College / School", "In range",
-               "Minor offense count" if scope.mode != "all" else "All-time minor", "Major eq.", "Status",
-               "Violation details and dates"], rows,
-              [8, 17, 26, 24, 11, 16, 11, 26, 35], numeric=(0, 4, 5, 6),
-              empty="No students had official violation records within the selected date range.",
-              note=f"In range counts violations within the selected dates; the minor offense count and major equivalents "
-                   f"are accumulated for {doc.span}." if rows else None)
+    doc.table("Students with official violations",
+              ["No.", "Student ID", "Student name", "College / School", "In range", "Minor", "Major", "Status",
+               "Violations and dates"], rows,
+              [8, 17, 28, 25, 12, 12, 12, 24, 36], numeric=(0, 4, 5, 6),
+              empty="No students had official violation records within the selected date range.")
     return doc.build()
 
 
@@ -589,25 +577,24 @@ def build_gate_activity_pdf(start, end, scope):
 
     doc.section("Summary of Statistics")
     doc.stats("Summary of entry and gate activity", [
-        (scans, "Total ID (barcode) scans"),
-        (gate["entered"], "Successful entries (sensor-confirmed)"),
+        (scans, "ID scans"),
+        (gate["entered"], "Entered"),
         (gate["denied"], "Denied by OSA"),
-        (gate["not_entered"], "Did not enter / cancelled"),
-        (gate["in_progress"], "Still in progress"),
-        (_share(gate["entered"], scans), "Entry rate (entries per scan)"),
-    ], "One row per recorded ID scan. An entry counts only after the passage sensors confirmed the student walked through.")
+        (gate["not_entered"], "Did not enter"),
+        (gate["in_progress"], "In progress"),
+        (_share(gate["entered"], scans), "Entry rate"),
+    ])
 
     doc.section("Gate Activity Statistics")
-    outcomes = [("Entered (sensor-confirmed)", gate["entered"]), ("Denied by OSA", gate["denied"]),
-                ("Did not enter / cancelled", gate["not_entered"]), ("Still in progress", gate["in_progress"])]
+    outcomes = [("Entered", gate["entered"]), ("Denied by OSA", gate["denied"]),
+                ("Did not enter", gate["not_entered"]), ("In progress", gate["in_progress"])]
     counted = sum(value for _, value in outcomes)
     doc.table("Gate outcomes of recorded ID scans",
               ["Gate outcome", "Scans", "Share"],
               [[doc.p(label), doc.p(value, "num"), doc.p(_share(value, scans), "num")] for label, value in outcomes] if scans else [],
               [120, 30, 30], numeric=(1, 2), width=180 * mm,
               total=[doc.p("Total ID scans", "bold"), doc.p(scans, "num_bold"), doc.p("100.0%" if scans else "0.0%", "num_bold")],
-              empty="No ID scans were recorded within the selected date range.",
-              note=(f"{scans - counted} scan(s) have no gate record." if scans != counted else None) if scans else None)
+              empty="No ID scans were recorded within the selected date range.")
     doc.bar_figure("Gate outcomes of recorded ID scans", sorted(outcomes, key=lambda item: -item[1]))
 
     attempts = (in_range(scope.apply(AccessAttempt.objects.all()), "scan_time", start, end)
@@ -650,18 +637,16 @@ def build_compliance_pdf(start, end, scope):
         (c["inspections"], "Total AI inspections"),
         (c["compliant"], "Compliant"),
         (c["non_compliant"], "Non-compliant"),
-        (c["pending"], "Pending OSA review"),
+        (c["pending"], "Pending review"),
         ("No reviews" if c["rate"] is None else f"{c['rate']}%", "Compliance rate"),
-        (f"{c['ai_pass']} pass / {c['ai_violation']} violation", "AI first result"),
-    ], "Compliance uses the final OSA decision: 'No violation' = compliant; a confirmed violation = non-compliant. "
-       "Pending reviews are excluded from the rate.")
+    ])
 
     inspections = list(in_range(scope.apply(AIInspection.objects.all()), "detected_at", start, end)
                        .select_related("student").order_by("detected_at", "pk"))
     doc.section("OSA Decisions")
     decisions = Counter(inspection.confirmation_status for inspection in inspections)
     doc.table("OSA decisions on AI inspections",
-              ["OSA decision", "Compliance classification", "Inspections", "Share"],
+              ["OSA decision", "Result", "Inspections", "Share"],
               [[doc.p(OSA_DECISIONS.get(status, status)), doc.p(compliance_of(status)), doc.p(count, "num"),
                 doc.p(_share(count, len(inspections)), "num")] for status, count in _ranked(decisions)],
               [90, 60, 25, 25], numeric=(2, 3), width=210 * mm,
@@ -681,9 +666,9 @@ def build_compliance_pdf(start, end, scope):
                      doc.p(inspection.ai_result), doc.p("; ".join(map(str, items)) or "None"),
                      doc.p(OSA_DECISIONS.get(inspection.confirmation_status, inspection.confirmation_status)),
                      doc.p(compliance_of(inspection.confirmation_status), "bold")])
-    doc.table("AI inspections, AI classification and OSA decisions",
-              ["No.", "Date and time", "Student ID", "Student name", "AI classification", "AI-detected items",
-               "OSA decision", "Compliance"], rows,
+    doc.table("AI inspections and OSA decisions",
+              ["No.", "Date and time", "Student ID", "Student name", "AI result", "Detected",
+               "OSA decision", "Result"], rows,
               [8, 19, 19, 30, 19, 32, 30, 20], numeric=(0,),
               empty="No AI inspections were found within the selected date range.")
     return doc.build()

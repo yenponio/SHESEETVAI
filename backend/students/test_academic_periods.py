@@ -70,7 +70,7 @@ class AcademicPeriodTests(PeriodTestBase):
     def test_create_is_upcoming_and_does_not_change_active(self):
         period = self.create()["period"]
         self.assertEqual(period["status"], "UPCOMING")
-        self.assertEqual(period["label"], "1st Semester, A.Y. 2026–2027")
+        self.assertEqual(period["label"], "1st Semester, S.Y. 2026–2027")
         self.assertIsNone(self.client.get(PERIODS).json()["active"])
 
     def test_duplicate_period_is_rejected(self):

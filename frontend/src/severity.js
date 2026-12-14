@@ -6,9 +6,9 @@ export const MAJOR_THRESHOLD = 3;
 // Student status from the accumulated official minor count: 0 green, 1-2 yellow, 3+ red.
 export function studentSeverity(total) {
   const count = Number(total) || 0;
-  if (count >= MAJOR_THRESHOLD) return { level: "red", label: "Major threshold reached" };
-  if (count >= 1) return { level: "yellow", label: "Minor violations" };
-  return { level: "green", label: "Good standing" };
+  if (count >= MAJOR_THRESHOLD) return { level: "red", label: "Major (3 or more)" };
+  if (count >= 1) return { level: "yellow", label: "Minor (below 3)" };
+  return { level: "green", label: "None" };
 }
 
 // An official record is always an actual minor violation, so it is never green.

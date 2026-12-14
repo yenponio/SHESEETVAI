@@ -206,6 +206,9 @@ class OfficialWorkflowTests(TransactionTestCase):
         self.assertEqual(ViolationEmail.objects.count(), 1)
 
     def test_pass_still_requires_osa_before_opening(self):
+        # With "Open gate automatically on AI pass" switched off, OSA must still decide.
+        from .models import SystemSetting
+        SystemSetting.objects.update_or_create(pk=1, defaults={"auto_open_on_pass": False})
         self.scan_ai(result="PASS")
         self.assertEqual(self.inspection.ai_result, "PASS")
         self.assertEqual(self.review("NO").status_code, 200)
@@ -285,6 +288,8 @@ class OfficialWorkflowTests(TransactionTestCase):
         self.assert_no_offense()
 
     def test_manual_confirm_after_ai_pass_has_explicit_offense_description(self):
+        from .models import SystemSetting
+        SystemSetting.objects.update_or_create(pk=1, defaults={"auto_open_on_pass": False})  # OSA reviews passes
         self.scan_ai(result="PASS")
         self.review("YES")
         self.open()

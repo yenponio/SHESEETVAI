@@ -521,3 +521,73 @@ html.theme-red.theme-dark .reports-toolbar { background:var(--d-surface-2); bord
 
 .period-delete-confirm { color:#B83A3A; border-color:#B83A3A; background:#FFFFFF; }
 .period-delete-confirm:hover:not(:disabled) { color:#FFFFFF; background:#B83A3A; border-color:#B83A3A; }
+
+/* Dashboard: Needs attention */
+.attention-total { font-size:.75rem; font-weight:600; padding:5px 10px; border-radius:999px; border:1px solid #E5E5E5; background:#FAFAFA; color:#3A3A3A; }
+.attention-total-urgent { border-color:#EBC5C5; background:#FDF3F3; color:#B83A3A; }
+.attention-list { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.attention-item { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:12px; padding:12px 14px; border:1px solid #E5E5E5; border-left-width:4px; border-radius:10px; background:#FFFFFF; }
+.attention-high { border-left-color:#B83A3A; }
+.attention-medium { border-left-color:#D19A2A; }
+.attention-info { border-left-color:#9A9A9A; }
+.attention-icon { font-size:1.15rem; }
+.attention-high .attention-icon { color:#B83A3A; } .attention-medium .attention-icon { color:#B7801A; } .attention-info .attention-icon { color:#6B6B6B; }
+.attention-body { display:grid; gap:2px; min-width:0; }
+.attention-body strong { font-size:.86rem; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.attention-body > span { font-size:.76rem; color:#6B6B6B; }
+.attention-count { font-size:.72rem; font-weight:700; min-width:22px; padding:1px 7px; border-radius:999px; background:#F2F2F2; color:#292929; text-align:center; }
+.attention-high .attention-count { background:#FBE4E4; color:#B83A3A; }
+.attention-level { font-size:.66rem; font-weight:650; letter-spacing:.06em; text-transform:uppercase; color:#8A8A8A; }
+.attention-students { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+.attention-students a { font-size:.72rem; padding:2px 8px; border:1px solid #EBC5C5; border-radius:999px; color:#B83A3A; text-decoration:none; background:#FFFFFF; }
+.attention-students a:hover { background:#FDF3F3; }
+.attention-clear { display:flex; align-items:center; gap:8px; padding:12px 14px; border:1px solid #E5E5E5; border-radius:10px; font-size:.85rem; color:#3A3A3A; background:#FAFAFA; }
+.attention-clear i { color:#2E7D4F; }
+@media (max-width:767.98px) { .attention-item { grid-template-columns:auto minmax(0,1fr); } .attention-level { display:none; } .attention-item .btn { grid-column:2; justify-self:start; } }
+html.theme-red.theme-dark .attention-item, html.theme-red.theme-dark .attention-clear { background:var(--d-surface-2); border-color:var(--d-border); }
+
+/* Top bar: academic period chip */
+.period-chip { align-items:center; gap:6px; height:34px; padding:0 12px; border:1px solid #E5E5E5; border-radius:999px; font-size:.74rem; font-weight:600; color:#3A3A3A; background:#FFFFFF; text-decoration:none; white-space:nowrap; }
+.period-chip i { color:#6B6B6B; }
+.period-chip:hover { background:#F6F6F6; color:#292929; }
+.period-chip-warn { border-color:#EBC5C5; color:#B83A3A; background:#FDF3F3; }
+.period-chip-warn i { color:#B83A3A; }
+
+/* System Settings: start gate and email */
+.service-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:12px; padding:12px 0; border-top:1px solid #EFEFEF; }
+.service-row:first-of-type { border-top:0; }
+@media (max-width:575.98px) { .service-row { grid-template-columns:1fr; } }
+
+/* System Settings group headings */
+.settings-group-title { font-size:.72rem; font-weight:650; letter-spacing:.08em; text-transform:uppercase; color:#8A8A8A; margin:6px 0 -6px; }
+/* Equal-size status badges and buttons in Start gate and email */
+.service-row { grid-template-columns:minmax(0,1fr) 120px 140px; }
+.service-row > .status-badge { justify-self:stretch; justify-content:center; }
+.service-row > .btn { width:100%; justify-content:center; }
+
+/* Dashboard live clock */
+.live-clock { display:grid; justify-items:end; line-height:1.15; padding-left:6px; }
+.live-clock-time { font-size:1.6rem; font-weight:800; letter-spacing:.01em; color:#292929; font-variant-numeric:tabular-nums; }
+.live-clock-date { font-size:.9rem; font-weight:700; color:#B83A3A; }
+html.theme-red.theme-dark .live-clock-time { color:#FFFFFF; }
+@media (max-width:767.98px) { .live-clock { justify-items:start; } }
+
+/* Students with violations: weekly mini bar chart */
+.spark-cell { display:flex; align-items:center; gap:10px; }
+.spark-bars { display:block; overflow:visible; }
+.spark-base { stroke:#E2E2E2; stroke-width:1; }
+.spark-bar { fill:#919191; }
+.spark-now { fill:#B83A3A; }
+.spark-hit { fill:transparent; }
+.spark-bars g:hover .spark-bar { fill:#6E6E6E; }
+.spark-bars g:hover .spark-now { fill:#8E2A2A; }
+.overview-trend { color:#5A5A5A; }
+html.theme-red.theme-dark .spark-base { stroke:#3A3A3A; }
+html.theme-red.theme-dark .spark-bar { fill:#5A5A5A; }
+html.theme-red.theme-dark .spark-now { fill:#FF7A7A; }
+html.theme-red.theme-dark .overview-trend { color:#C9C1C3; }
+
+/* Needs attention: every action button the same width, every row the same height */
+.attention-item { grid-template-columns:auto minmax(0,1fr) 150px; min-height:64px; }
+.attention-item > .btn { width:100%; justify-content:center; }
+@media (max-width:767.98px) { .attention-item { grid-template-columns:auto minmax(0,1fr); } .attention-item > .btn { width:auto; } }

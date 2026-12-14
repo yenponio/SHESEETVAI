@@ -128,3 +128,53 @@ def barcode_setting(request):
         setting.barcode_enabled = value
         setting.save(update_fields=["barcode_enabled", "updated_at"])
     return Response(setting_payload(setting))
+
+
+# =========================================================
+# RAINY DAY MODE
+# =========================================================
+#
+# GET  -> {"rainy_mode": bool, "date": "YYYY-MM-DD" | null}
+# POST {"rainy_mode": true|false}. ON lasts until local midnight.
+#
+# =========================================================
+
+def rainy_payload(setting):
+    from .dress_rules import rainy_mode_active
+    return {"success": True, "rainy_mode": rainy_mode_active(setting),
+            "date": setting.rainy_mode_date.isoformat() if setting.rainy_mode_date else None,
+            "updated_at": timezone.localtime(setting.updated_at).isoformat()}
+
+
+@api_view(["GET", "POST"])
+def rainy_setting(request):
+    setting = SystemSetting.current()
+    if request.method == "POST":
+        value = request.data.get("rainy_mode")
+        if not isinstance(value, bool):
+            return Response({"success": False, "message": "rainy_mode must be true or false"}, status=400)
+        setting.rainy_mode_date = timezone.localdate() if value else None
+        setting.save(update_fields=["rainy_mode_date", "updated_at"])
+    return Response(rainy_payload(setting))
+
+
+# =========================================================
+# AUTOMATIC ENTRY ON AI PASS
+# =========================================================
+#
+# GET  -> {"auto_open_on_pass": bool}
+# POST {"auto_open_on_pass": true|false}
+#
+# =========================================================
+
+@api_view(["GET", "POST"])
+def auto_pass_setting(request):
+    setting = SystemSetting.current()
+    if request.method == "POST":
+        value = request.data.get("auto_open_on_pass")
+        if not isinstance(value, bool):
+            return Response({"success": False, "message": "auto_open_on_pass must be true or false"}, status=400)
+        setting.auto_open_on_pass = value
+        setting.save(update_fields=["auto_open_on_pass", "updated_at"])
+    return Response({"success": True, "auto_open_on_pass": setting.auto_open_on_pass,
+                     "updated_at": timezone.localtime(setting.updated_at).isoformat()})

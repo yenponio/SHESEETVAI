@@ -2,13 +2,13 @@ import { EmptyState, LoadingState } from "../UI";
 
 // Dress-code compliance from final OSA decisions. Pending (unreviewed) inspections are
 // shown separately and never counted as compliant.
-export default function ComplianceCard({ data, loading, periodLabel }) {
+export default function ComplianceCard({ data, loading }) {
   const c = data?.compliance;
   const reviewed = c ? c.compliant + c.non_compliant : 0;
   const pct = c?.rate ?? 0;
   return <section className="card h-100"><div className="card-body d-flex flex-column">
-    <h2 className="mb-1">Dress-code compliance</h2><p className="small text-muted">{periodLabel}: based on the final OSA decision for each AI inspection.</p>
-    {loading ? <LoadingState message="Loading compliance..." /> : !c?.inspections ? <EmptyState icon="camera" title="No inspections" message="No AI inspections were recorded for this period." /> : <>
+    <h2 className="mb-3">Dress-code compliance</h2>
+    {loading ? <LoadingState message="Loading compliance..." /> : !c?.inspections ? <EmptyState icon="camera" title="No inspections" message="" /> : <>
       <div className="compliance-wrap">
         <div className="donut" role="img" aria-label={c.rate === null ? "No reviewed inspections yet" : `${c.rate}% compliant of ${reviewed} reviewed inspections`}
           style={{ background: reviewed ? `conic-gradient(var(--sev-green) 0 ${pct}%, var(--sev-red) ${pct}% 100%)` : "var(--shesee-bg)" }}>
@@ -21,7 +21,7 @@ export default function ComplianceCard({ data, loading, periodLabel }) {
           <div><dt>Total inspections</dt><dd>{c.inspections}</dd></div>
         </dl>
       </div>
-      <p className="small text-muted mt-auto mb-0 pt-3">AI first result: {c.ai_pass} pass, {c.ai_violation} violation. Rate = compliant / reviewed ({reviewed}); pending reviews are excluded.</p>
+      
     </>}
   </div></section>;
 }

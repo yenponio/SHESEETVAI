@@ -52,7 +52,7 @@ export default function LostIdPanel() {
 
   return <section className="card mb-4" id="lost-ids"><div className="card-body">
     <div className="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
-      <div><h2 className="mb-1">Lost student IDs</h2><p className="small text-muted mb-0">Students whose ID cards were reported lost. A lost ID is blocked at the scanner until it is marked found or replaced.</p></div>
+      <div><h2 className="mb-1">Lost student IDs</h2></div>
       <div className="d-flex flex-wrap align-items-center gap-2">
         {data?.counts && <StatusBadge icon="exclamation-triangle" strong={data.counts.LOST > 0}>{data.counts.LOST} open</StatusBadge>}
         <button className="btn btn-primary btn-sm" onClick={() => setReporting(true)}><Icon name="plus-circle" />Report lost ID</button>
@@ -64,7 +64,7 @@ export default function LostIdPanel() {
       </select></div></div>
     <ErrorState error={error} />
     {!data && !error ? <LoadingState message="Loading lost ID reports..." /> : <>
-      <div className="table-responsive"><table className="table"><thead><tr><th>Student ID</th><th>Student / School</th><th>Reported lost (Manila)</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+      <div className="table-responsive"><table className="table"><thead><tr><th>Student ID</th><th>Student / School</th><th>Reported</th><th>Status</th><th>Actions</th></tr></thead><tbody>
         {rows.map(row => { const status = STATUS[row.status] || { label: row.status_label, icon: "info-circle" }; return <tr key={row.id}>
           <td className="text-nowrap"><strong>{row.student_number}</strong></td>
           <td><strong>{row.name}</strong><div className="small text-muted">{row.college}</div>{row.notes && <div className="small text-muted fst-italic">{row.notes}</div>}</td>

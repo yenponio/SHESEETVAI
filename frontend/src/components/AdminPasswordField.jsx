@@ -4,14 +4,16 @@ import { signedInEmail } from "../osaSession";
 
 // Password confirmation used by every protected action (student removal,
 // academic period changes). Masked by default, with a show/hide toggle.
-// The email box only appears if no account is remembered from login.
+// The email box appears if no account is remembered from login, or after "Not you?".
 export default function AdminPasswordField({ email, setEmail, password, setPassword, invalid, autoFocus = false }) {
   const ids = { email: useId(), password: useId() };
   const [visible, setVisible] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const remembered = signedInEmail();
   return <div className="admin-password">
-    {remembered
-      ? <p className="small text-muted mb-2">Signed in as <strong>{remembered}</strong></p>
+    {remembered && !switching
+      ? <p className="small text-muted mb-2">Signed in as <strong>{remembered}</strong>{" "}
+          <button type="button" className="btn btn-link btn-sm p-0 align-baseline" onClick={() => { setSwitching(true); setEmail(""); }}>Not you? Use another account</button></p>
       : <div className="mb-3"><label className="form-label" htmlFor={ids.email}>OSA email</label>
           <input id={ids.email} type="email" className="form-control" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} /></div>}
     <label className="form-label" htmlFor={ids.password}>Account password</label>

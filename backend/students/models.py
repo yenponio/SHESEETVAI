@@ -56,7 +56,7 @@ class AcademicPeriod(models.Model):
 
     @property
     def label(self):
-        return f"{self.get_semester_display()}, A.Y. {self.academic_year.replace('-', '–')}"
+        return f"{self.get_semester_display()}, S.Y. {self.academic_year.replace('-', '–')}"
 
     def __str__(self):
         return self.label
@@ -450,6 +450,9 @@ class AIInspection(models.Model):
     )
     remarks = models.CharField(max_length=500, blank=True)
 
+    # Items the AI reported but a relaxed rule excused (e.g. footwear in Rainy Day Mode).
+    excused_violations = models.JSONField(default=list, blank=True)
+
     # ======================================================
     # FINAL VIOLATION ALREADY SAVED
     # ======================================================
@@ -560,6 +563,10 @@ class SystemSetting(models.Model):
         default=True,
         help_text="Allow student ID barcodes to be displayed and used for scanning.",
     )
+    # When the AI passes a student, open the gate without waiting for OSA.
+    auto_open_on_pass = models.BooleanField(default=True)
+    # Rainy Day Mode is on only while this equals today's local date (off at midnight).
+    rainy_mode_date = models.DateField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     @classmethod

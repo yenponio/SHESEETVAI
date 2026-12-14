@@ -5,8 +5,8 @@ export function SeverityDot({ level, label, className = "" }) {
 
 export function SeverityLegend({ className = "" }) {
   return <div className={`sev-legend ${className}`} aria-label="Violation status legend">
-    <span><span className="sev-swatch sev-row-green" aria-hidden="true" />0 - Good standing</span>
-    <span><span className="sev-swatch sev-row-yellow" aria-hidden="true" />1-2 - Minor</span>
-    <span><span className="sev-swatch sev-row-red" aria-hidden="true" />3+ - Major threshold (3 minors = 1 major)</span>
+    <span><span className="sev-swatch sev-row-green" aria-hidden="true" />None</span>
+    <span><span className="sev-swatch sev-row-yellow" aria-hidden="true" />Minor (below 3)</span>
+    <span><span className="sev-swatch sev-row-red" aria-hidden="true" />Major (3 or more)</span>
   </div>;
 }
