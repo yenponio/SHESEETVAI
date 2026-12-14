@@ -80,7 +80,7 @@ Set-Location 'D:\CODING\SHESEETVAI-clean\backend'
 
 No further makemigrations command is required. Restart Django and the email
 worker to load the code. Start the camera/frontend as usual. Start the Uno bridge
-with the existing START_GATE.cmd, or from backend after restoring CLOSED:
+with hardware\START_GATE.cmd, or from backend after restoring CLOSED:
 
 ```powershell
 .\venv\Scripts\python.exe manage.py gate_bridge --port COM4 --closed-reference

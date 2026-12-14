@@ -1,6 +1,6 @@
 @echo off
 setlocal
-cd /d "%~dp0backend" || exit /b 1
+cd /d "%~dp0..\backend" || exit /b 1
 set "GATE_PY=venv\Scripts\python.exe"
 "%GATE_PY%" -c "import django, serial, psutil" >nul 2>&1
 if not errorlevel 1 goto detect

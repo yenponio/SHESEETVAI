@@ -4,7 +4,7 @@
 The existing tested SHESEETVAI_GATE_TEST sketch is used unchanged:
 Uno, USB at 9600 baud, TB6600 STEP/DIR on D6/D7 and D8/D9,
 HC-SR04 A on D10/D11 and B on D12/D13.
-The screenshot supplied during testing shows COM4. Edit START_GATE.cmd if the port changes.
+The screenshot supplied during testing shows COM4. Edit hardware\START_GATE.cmd if the port changes.
 
 The local Django management command owns USB and uses Django's ORM directly.
 React cannot confirm entry or open the serial port. The old confirm-entry HTTP route returns 403.
@@ -13,7 +13,7 @@ React cannot confirm entry or open the serial port. The old confirm-entry HTTP r
 1. Ensure the sensor backgrounds, overlap sequence and motor closed reference are correct.
 2. Close Arduino Serial Monitor. Only one application can own COM4.
 3. Start/restart Django, the AI camera service and the React frontend using your usual commands.
-4. Double-click START_GATE.cmd in the project root. Read the closed-reference instruction and continue.
+4. Double-click START_GATE.cmd in the hardware folder. Read the closed-reference instruction and continue.
 5. Wait for GATE READY in that window.
 6. Tap a valid ID. OPEN is sent automatically with that scan's attempt ID.
 
