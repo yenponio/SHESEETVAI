@@ -17,7 +17,7 @@
    placeholders only. Existing process environment variables take precedence.
 3. Restart Django and the USB bridge so they load the changed code/settings.
    Restart the bridge only after the existing closed-reference procedure.
-4. Start `START_EMAIL.cmd` and leave it running alongside the system. Equivalent,
+4. Start `email\START_EMAIL.cmd` and leave it running alongside the system. Equivalent,
    from `backend`: `venv\Scripts\python.exe manage.py send_violation_emails --watch`.
    Without `--watch`, the command processes up to 100 pending messages once.
 5. Ensure the student's existing `email` is correct (the existing Django admin
@@ -37,7 +37,7 @@ missing evidence sends a notice without an attachment. Missing/invalid student
 email skips sending without blocking record creation or entry.
 
 `students.gate.save_violation()` remains the only application finalization point.
-See `WORKFLOW_UPDATE.md` for the adviser-approved three-decision workflow.
+See `docs/WORKFLOW_UPDATE.md` for the adviser-approved three-decision workflow.
 It requires OSA CONFIRMED_ALLOW, acknowledged `gate_opened`, `AccessAttempt.entered`,
 and the matching sensor-confirmed ENTERED gate cycle, and excludes cancelled
 passages. The first finalized report on each Asia/Manila calendar day creates

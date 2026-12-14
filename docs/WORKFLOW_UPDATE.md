@@ -19,14 +19,14 @@ assignment was changed. No physical OPEN command or live email was sent during v
 | entered flag | Local bridge `gate.apply_event`; browser POST `/confirm-entry/` remains forbidden with HTTP 403 |
 | Final offense | `gate.save_violation` creates Violation, ViolationReport and ViolationEmail transactionally |
 | Daily rule | Official report lookup within aware midnight-to-midnight bounds in Django's configured timezone |
-| SMTP | `students/notifications.py`, `send_violation_emails` worker, existing environment settings and START_EMAIL.cmd |
+| SMTP | `students/notifications.py`, `send_violation_emails` worker, existing environment settings and email\START_EMAIL.cmd |
 | Records/evidence | `records.violation_records`, `ViolationTable`, `ViolationEvidenceModal`; evidence comes from report.inspection.screenshot |
 | Dashboard | `dashboard_data` consumes the shared Records source |
 | Existing counts | No stored minor/major counters. Reports already represented one offense; old Violation rows represented individual clothing types |
 
 ## 2. Changed files
 
-- `SMTP_SETUP.md`: current workflow, official totals and email behavior.
+- `email/SMTP_SETUP.md`: current workflow, official totals and email behavior.
 - `backend/students/models.py`: allow/deny status choices and waiting-for-OSA default.
 - `backend/students/gate.py`: scan reservation, OSA-authorized claim, strict finalization guards, one Violation per offense, official daily lookup and status payload.
 - `backend/students/views.py`: PASS and VIOLATION both await OSA; three atomic decisions; no review-time offense or fabricated gate opening.
@@ -50,7 +50,7 @@ assignment was changed. No physical OPEN command or live email was sent during v
 - `backend/students/offenses.py`: shared official offense-count calculation.
 - `backend/students/migrations/0013_osa_entry_decisions.py`: additive workflow migration.
 - `backend/students/test_workflow.py`: HTTP/bridge-event end-to-end regression suite.
-- `WORKFLOW_UPDATE.md`: this report, upgrade procedure and manual acceptance tests.
+- `docs/WORKFLOW_UPDATE.md`: this report, upgrade procedure and manual acceptance tests.
 
 ## 4. Models and migration
 

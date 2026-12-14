@@ -3,7 +3,7 @@
 
   The original sketch was lost. This version was rebuilt from the protocol that
   backend/students/management/commands/gate_bridge.py, gate_protocol.py and
-  gate.py expect, and from the pin assignments recorded in WORKFLOW_UPDATE.md.
+  gate.py expect, and from the pin assignments recorded in docs/WORKFLOW_UPDATE.md.
 
   Hardware (Arduino Uno, USB at 9600 baud):
     TB6600 #1  STEP D6  DIR D7
