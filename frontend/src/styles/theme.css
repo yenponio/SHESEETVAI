@@ -749,3 +749,7 @@ html.theme-red .dash-card .chart-fill-top { background:#B83A3A; }
 .offense-minor { background:#FFF4D6; color:#7A5A00; border-color:#F0D990; }
 .offense-major { background:#FBE3E3; color:#A12A2A; border-color:#EFB9B9; }
 .records-table td .btn-link { white-space:normal; overflow:visible; text-overflow:clip; }
+
+/* Dashboard bars grow in on load and whenever the period changes */
+.overview-bar .grow-bar { display:block; height:100%; border-radius:inherit; transition:width .9s cubic-bezier(.22,1,.36,1); }
+@media (prefers-reduced-motion: reduce) { .grow-bar { transition:none !important; } }

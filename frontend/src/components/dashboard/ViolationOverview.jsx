@@ -1,3 +1,4 @@
+import GrowBar from "./GrowBar";
 import { Link } from "react-router-dom";
 import useLiveData from "../../hooks/useLiveData";
 import { EmptyState, LoadingState, ErrorState, Icon } from "../UI";
@@ -89,9 +90,9 @@ export default function ViolationOverview({ refreshKey = 0 }) {
     <ErrorState error={error} />
     {!data && !error ? <LoadingState message="Loading..." /> : !top.length ? <EmptyState icon="shield-check" title={error ? "Unavailable" : "No violations yet"} message="" /> :
       <div className="table-responsive"><table className="table overview-table dash-table"><thead><tr><th>Student</th><th>Violations</th><th>Status</th><th>Last 6 weeks</th></tr></thead><tbody>
-        {top.map(entry => { const severity = studentSeverity(entry.total); const change = trend(entry); return <tr key={entry.studentNumber} className={`sev-row sev-row-${severity.level}`} title={severity.label}>
+        {top.map((entry, index) => { const severity = studentSeverity(entry.total); const change = trend(entry); return <tr key={entry.studentNumber} className={`sev-row sev-row-${severity.level}`} title={severity.label}>
           <td><Link className="fw-semibold text-decoration-none" to={`/students/${encodeURIComponent(entry.studentNumber)}`}>{entry.name}</Link><div className="small text-muted">{entry.studentNumber} | {entry.college}</div></td>
-          <td style={{ minWidth: 130 }}><div className="d-flex align-items-center gap-2"><span className="overview-count">{entry.total}</span><div className="overview-bar flex-grow-1" role="img" aria-label={`${entry.total} of ${highest}, the highest count shown`}><span className={`sev-${severity.level}`} style={{ width: `${highest ? Math.max(6, Math.round(entry.total / highest * 100)) : 0}%` }} /></div></div></td>
+          <td style={{ minWidth: 130 }}><div className="d-flex align-items-center gap-2"><span className="overview-count">{entry.total}</span><div className="overview-bar flex-grow-1" role="img" aria-label={`${entry.total} of ${highest}, the highest count shown`}><GrowBar className={`sev-${severity.level}`} width={`${highest ? Math.max(6, Math.round(entry.total / highest * 100)) : 0}%`} delay={index * 70} /></div></div></td>
           <td><span className={`sev-badge sev-level-${severity.level}`}>{severity.label}</span></td>
           <td><div className="spark-cell"><WeeklyLine weeks={entry.weeks} max={weekMax} /><span className="overview-trend" title={change.help}><Icon name={change.icon} />{change.text}</span></div></td>
         </tr>; })}
