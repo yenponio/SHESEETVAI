@@ -753,3 +753,43 @@ html.theme-red .dash-card .chart-fill-top { background:#B83A3A; }
 /* Dashboard bars grow in on load and whenever the period changes */
 .overview-bar .grow-bar { display:block; height:100%; border-radius:inherit; transition:width .9s cubic-bezier(.22,1,.36,1); }
 @media (prefers-reduced-motion: reduce) { .grow-bar { transition:none !important; } }
+/* Guard screen: decision buttons in their own card under Student review */
+@media (min-width:992px) {
+  .guard-content > .row > [class*="col-"] > .decision-card { flex:0 0 auto; }
+  .guard-content > .row > [class*="col-"] > .decision-card > .card-body { height:auto; padding:14px 18px; }
+  .guard-content .decision-card .decision-actions { margin-top:0; }
+}
+.decision-card h2 { font-size:1.05rem; }
+
+/* Guard screen right side: student box (2x2 photo + info), small stat boxes, findings, decision */
+.guard-side { display:flex; flex-direction:column; gap:12px; }
+.guard-side > .card { margin:0 !important; }
+.guard-side h2 { font-size:1.05rem; }
+.guard-id { display:flex; gap:14px; align-items:center; }
+.guard-photo { width:96px; height:96px; flex-shrink:0; border-radius:8px; border:1px solid #E5E5E5; background:#FAFAFA; overflow:hidden; display:grid; place-items:center; font-size:2.2rem; color:#B0B0B0; }
+.guard-photo img { width:100%; height:100%; object-fit:cover; }
+.guard-id h3 { font-size:1.1rem; margin:0 0 2px; }
+.guard-id-number { font-weight:600; margin:0 0 4px; color:#4A4A4A; }
+.guard-id-line { font-size:.85rem; margin:0; overflow:hidden; text-overflow:ellipsis; }
+.guard-boxes { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; }
+.guard-box { background:#fff; border:1px solid #EEE3E5; border-radius:14px; padding:10px 14px; display:flex; flex-direction:column; gap:2px; box-shadow:0 1px 2px rgba(0,0,0,.03); }
+.guard-box span { font-size:.72rem; color:var(--shesee-muted, #707070); }
+.guard-box strong { font-size:1.5rem; line-height:1.2; }
+.guard-box-alert { background:#FDEEEE; border-color:#F3CFCF; } .guard-box-alert strong { color:#A12A2A; }
+.guard-box-ok { background:#EEF7F0; border-color:#CFE6D5; } .guard-box-ok strong { color:#1E6B3A; }
+@media (min-width:992px) {
+  .guard-content > .row > .guard-side > .card { flex:0 0 auto; }
+  .guard-content > .row > .guard-side > .card > .card-body { height:auto; padding:14px 18px; }
+  .guard-content > .row > .guard-side > .guard-findings { flex:1 1 auto; min-height:0; }
+  .guard-content > .row > .guard-side > .guard-findings > .card-body { overflow-y:auto; }
+}
+html.theme-red.theme-dark .guard-box { background:var(--d-surface); border-color:var(--d-border); }
+@media (min-width:992px) {
+  .guard-content > .row > .guard-side > .guard-findings { flex:0 1 auto; max-height:40vh; }
+}
+/* Kiosk: keep a clear gap under the cards (they were touching the bottom edge) */
+@media (min-width:992px) {
+  .kiosk-shell { padding-bottom:22px; }
+  .kiosk-main { --bs-gutter-y:0; margin-top:0; }
+  .kiosk-main > section, .kiosk-main > aside { padding-bottom:2px; }
+}

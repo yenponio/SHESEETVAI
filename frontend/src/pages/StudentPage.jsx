@@ -14,6 +14,7 @@ import useLiveData from "../hooks/useLiveData";
 // Rainy Day Mode excuses footwear; the AI reports it as "Slippers detected".
 const FOOTWEAR = /slipper|flip[\s-]?flop|sandal|footwear|open[\s-]?toe/i;
 import { announceStandOnArea } from "../speech";
+import { playLostIdAlarm } from "../alarm";
 
 
 const OSA_DECISION_KEY =
@@ -928,6 +929,7 @@ setTimeout(
 
               clearStudentPage();
               setGateNotice(data.message || "ID could not be accepted.");
+              if (data.code === "ID_REPORTED_LOST") playLostIdAlarm();
               if (!String(data.code || "").startsWith("GATE_")) await stopCamera();
 
             }

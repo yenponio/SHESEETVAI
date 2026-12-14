@@ -4,7 +4,7 @@ import useLiveData from "../hooks/useLiveData";
 import useGateCycle, { gateMessage } from "../hooks/useGateCycle";
 import ConfirmDecisionModal from "../components/ConfirmDecisionModal";
 import EvidenceImage from "../components/EvidenceImage";
-import { PageHeading, StatusBadge, ErrorState, EmptyState, LoadingState, Detail, Icon } from "../components/UI";
+import { PageHeading, StatusBadge, ErrorState, EmptyState, LoadingState, Icon } from "../components/UI";
 const API = "http://127.0.0.1:8000/api/students/";
 const OSA_DECISION_KEY = "sheseetv_osa_decision";
 export default function ConfirmationPage() {
@@ -42,6 +42,10 @@ export default function ConfirmationPage() {
     } catch (issue) { setError(issue.message || "Cannot connect to the server. No opening has been confirmed."); }
     finally { inFlight.current = false; setProcessing(false); }
   }
+  // Decision buttons are always shown; they stay disabled until a student is waiting.
+  const actions = <div className="decision-actions" aria-label="OSA decisions"><button id="btn-confirm-allow" className="btn btn-soft w-100" disabled={!inspection || processing || offline} onClick={() => choose("YES")}><Icon name="door-open" />Confirm Violation and Allow Entry</button>
+          <button id="btn-no-violation" className="btn btn-outline-primary w-100" disabled={!inspection || processing || offline} onClick={() => choose("NO")}><Icon name="check2-circle" />No Violation</button>
+          <button id="btn-confirm-deny" className="btn btn-primary w-100" disabled={!inspection || processing} onClick={() => choose("DENY")}><Icon name="shield-x" />Confirm Violation and Deny Entry</button></div>;
   return <><PageHeading title="Live Detection" description="Review each inspection and make a decision." />
     <ErrorState error={pending.error} />
     {offline && <div role="alert" className="alert alert-warning">The gate is offline. Entry can't be allowed until the gate is started. Deny still works.</div>}
@@ -52,17 +56,36 @@ export default function ConfirmationPage() {
       <div className="media-caption"><span><Icon name="image" /> {inspection ? `Inspection #${inspection.id}` : "Evidence"}</span><span>{inspection ? new Date(inspection.detected_at).toLocaleString("en-PH", {timeZone:"Asia/Manila"}) : ""}</span></div>
       <div className="review-status-row"><div><span className="section-label">Status</span><p className="mb-0 small">{inspection ? "Waiting for your decision" : "Waiting for inspection"}</p></div><div id="entrance-sensor-status"><span className="section-label">Gate</span><p className="mb-0 small">{currentGate.cycle ? currentGate.cycle.outcome.replaceAll("_", " ") : "No one at the gate"}</p></div></div>
     </div></section></div>
-    <div className="col-lg-5 col-xl-4"><section className="card review-panel"><div className="card-body"><div className="d-flex justify-content-between gap-2 mb-3"><h2 className="mb-0">Student review</h2><StatusBadge icon="person-check">{inspection ? "Awaiting decision" : "No pending review"}</StatusBadge></div>
-      {inspection ? <><div className="student-review-heading">{inspection.student.photo && <img src={inspection.student.photo} alt={`ID of ${inspection.student.name}`} />}<div><h3>{inspection.student.name}</h3><p className="small text-muted mb-0">{inspection.student.student_number}</p></div></div>
-        <dl className="detail-list mb-3"><Detail label="College / school">{inspection.student.college}</Detail><Detail label="Email">{student?.email || "Not available"}</Detail><Detail label="Minor violations">{student?.offense_counts?.total_minor_offenses ?? "Not available"}</Detail><Detail label="Major offenses">{student?.offense_counts?.equivalent_major_offenses ?? "Not available"}</Detail></dl>
-        <div className="suspected-box" id="detected-violation"><div className="d-flex justify-content-between mb-2"><span className="section-label">AI result</span><StatusBadge icon="camera">{inspection.ai_result}</StatusBadge></div>
-          {inspection.excused_violations?.length > 0 && <div className="alert sh-alert small py-2 mb-2"><Icon name="cloud-rain" /> Rainy Day Mode: excused {inspection.excused_violations.join(", ")}.</div>}{inspection.violations.length ? <ul className="mb-0 ps-3 small">{inspection.violations.map((item,index) => <li key={`${item}-${index}`}>{item}</li>)}</ul> : <p className="small mb-0">No violation detected. Please confirm.</p>}</div>
-        <div className="decision-actions" aria-label="OSA decisions"><button id="btn-confirm-allow" className="btn btn-soft w-100" disabled={processing || offline} onClick={() => choose("YES")}><Icon name="door-open" />Confirm Violation and Allow Entry</button>
-          <button id="btn-no-violation" className="btn btn-outline-primary w-100" disabled={processing || offline} onClick={() => choose("NO")}><Icon name="check2-circle" />No Violation</button>
-          <button id="btn-confirm-deny" className="btn btn-primary w-100" disabled={processing} onClick={() => choose("DENY")}><Icon name="shield-x" />Confirm Violation and Deny Entry</button></div>
-        <p className="small text-muted mb-0 mt-3" id="gate-status" role="status">{currentGate.error || gateMessage(currentGate.cycle)}</p>
-      </> : <EmptyState icon="person-bounding-box" title="No student awaiting review" message="Decisions appear here when a student is scanned." />}
-    </div></section></div></div>
+    <div className="col-lg-5 col-xl-4 guard-side">
+      <section className="card guard-student"><div className="card-body">
+        <div className="d-flex justify-content-between align-items-center gap-2 mb-2"><h2 className="mb-0">Student</h2><StatusBadge icon="person-check">{inspection ? "Awaiting decision" : "No pending review"}</StatusBadge></div>
+        <div className="guard-id">
+          <div className="guard-photo">{inspection?.student.photo ? <img src={inspection.student.photo} alt={`ID of ${inspection.student.name}`} /> : <Icon name="person" />}</div>
+          {inspection ? <div className="min-w-0">
+            <h3>{inspection.student.name}</h3>
+            <p className="guard-id-number">{inspection.student.student_number}</p>
+            <p className="guard-id-line">{inspection.student.college}</p>
+            <p className="guard-id-line text-muted">{student?.email || "No email on file"}</p>
+          </div> : <div className="min-w-0"><h3>No student awaiting review</h3><p className="guard-id-line text-muted">Details appear here when a student is scanned.</p></div>}
+        </div>
+      </div></section>
+      <div className="guard-boxes">
+        <div className="guard-box"><span>Minor violations</span><strong>{inspection ? student?.offense_counts?.total_minor_offenses ?? "-" : "-"}</strong></div>
+        <div className="guard-box"><span>Major offenses</span><strong>{inspection ? student?.offense_counts?.equivalent_major_offenses ?? "-" : "-"}</strong></div>
+        <div className={`guard-box ${inspection?.ai_result === "VIOLATION" ? "guard-box-alert" : inspection ? "guard-box-ok" : ""}`}><span>AI result</span><strong>{inspection ? (inspection.ai_result === "VIOLATION" ? "Violation" : inspection.ai_result === "PASS" ? "Passed" : inspection.ai_result) : "-"}</strong></div>
+      </div>
+      <section className="card guard-findings"><div className="card-body">
+        <h2 className="mb-2">Detected</h2>
+        {inspection?.excused_violations?.length > 0 && <div className="alert sh-alert small py-2 mb-2"><Icon name="cloud-rain" /> Rainy Day Mode: excused {inspection.excused_violations.join(", ")}.</div>}
+        {!inspection ? <p className="small text-muted mb-0">Nothing to review.</p> : inspection.violations.length ? <ul className="mb-0 ps-3">{inspection.violations.map((item,index) => <li key={`${item}-${index}`}>{item}</li>)}</ul> : <p className="mb-0">No violation detected. Please confirm.</p>}
+        {inspection && <p className="small text-muted mb-0 mt-2" id="gate-status" role="status">{currentGate.error || gateMessage(currentGate.cycle)}</p>}
+      </div></section>
+      <section className="card decision-card"><div className="card-body">
+        <div className="d-flex justify-content-between align-items-center gap-2 mb-2"><h2 className="mb-0">Decision</h2>{!inspection && <span className="small text-muted">Turns on when a student is scanned</span>}</div>
+        {actions}
+      </div></section>
+    </div>
+    </div>
     {selection && <ConfirmDecisionModal remarks={remarks} setRemarks={setRemarks} selection={selection} busy={processing} blocked={blocked} error={expired ? "This inspection was already handled. Close this window." : blocked ? "The gate is offline. Decision not saved. The gate must be started first." : error} onClose={() => setSelection(null)} onSubmit={submit} />}
   </>;
 }
