@@ -77,5 +77,6 @@ ai/benchmark-results.json
 backend/students/id_back/
 *.log
 
-# Real student data used by "manage.py seed_students" (personal information: keep out of git)
+# Student roster for "manage.py seed_students": only the active-student file is tracked
 backend/data/*.csv
+!backend/data/students.csv
